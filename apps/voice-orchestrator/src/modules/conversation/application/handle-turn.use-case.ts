@@ -1096,6 +1096,14 @@ export class HandleTurnUseCase {
       // See output-guard.ts knownZip and callerJustAsked.
       knownZip: notes.zip ?? null,
       callerJustAsked: owesAnAnswer,
+      // The caller trailed off mid-sentence and nothing outranks that (the
+      // same order as the directive notes): Grace says nothing and waits.
+      // QA feedback-19 with the 2026-11-30 receptionist greeting: after "I'll
+      // take down a few details", the model answered "hi, so let me check
+      // on" with "No rush, take your time" six times out of six, talking
+      // over a caller who was still speaking. The note alone did not hold.
+      staySilent:
+        isTrailingOff && !inDanger && !gasLeak && !missedCallback && !doubtsTheCallback && !paysTwice,
       // See output-guard.ts couponAllowed.
       // Not asksAboutADiscount: its "offer" matched "do you guys offer a
       // maintenance plan", the very question that drew the unasked coupon.
@@ -1981,6 +1989,7 @@ export class HandleTurnUseCase {
       knownZip?: string | null;
       callerJustAsked?: boolean;
       couponAllowed?: boolean;
+      staySilent?: boolean;
     },
     onChunk?: (text: string) => void,
     /** What earlier passes of this same turn already said, so a later pass cannot say it again. */
@@ -2027,6 +2036,9 @@ export class HandleTurnUseCase {
       guardFacts.couponAllowed ?? true,
     );
     const emit = (segment: string): void => {
+      if (guardFacts.staySilent) {
+        return;
+      }
       const guarded = guard.apply(segment);
       if (guarded.trim()) {
         spokenText += guarded;

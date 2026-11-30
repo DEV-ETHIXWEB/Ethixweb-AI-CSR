@@ -2064,6 +2064,40 @@ describe("HandleTurnUseCase", () => {
     });
   });
 
+  // QA feedback-19 with the 2026-11-30 receptionist greeting: "hi, so let me
+  // check on" got "No rush, take your time" over a caller still talking.
+  it("says nothing at all while the caller trails off mid-sentence", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation());
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        { type: "text_delta", text: "No rush, take your time. What can I help you with today?" },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const { useCase } = buildUseCase({ aiProvider, repository });
+    const result = await useCase.execute(baseCommand({ transcript: "hi, so let me check on" }));
+    expect(result.responseText.trim()).toBe("");
+  });
+
+  it("still speaks on a fragment when the caller is in danger", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation());
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        { type: "text_delta", text: "Please leave the building now." },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const { useCase } = buildUseCase({ aiProvider, repository });
+    const result = await useCase.execute(
+      baseCommand({ transcript: "i smell gas really strong in the kitchen and" }),
+    );
+    expect(result.responseText.trim()).not.toBe("");
+  });
+
   it("surfaces humanTransfer on the result when transferToHuman succeeds", async () => {
     const repository = new FakeConversationRepository();
     repository.seed(baseConversation());
