@@ -843,6 +843,16 @@ export class HandleTurnUseCase {
      * salesperson getting through, so the screen only applies when nothing
      * at all is known yet.
      */
+    // QA screen1111-02, strict run: Grace screens in words no pattern can
+    // list ("Is this about a plumbing problem or a visit you've already
+    // had?"), so whether the screen happened is also read from what the
+    // code itself told her last turn, not only from her wording.
+    const screenNoteLastTurn =
+      [...conversation.messages]
+        .reverse()
+        .find((message) => message.role === "user")
+        ?.content.toString()
+        .includes(SCREEN_BEFORE_TRANSFER_NOTE) ?? false;
     const soliciting =
       !inDanger &&
       !gasLeak &&
@@ -868,7 +878,8 @@ export class HandleTurnUseCase {
       // whether a record exists: on file or not, one question comes first.
       // Asked once already: a second question would be the interrogation
       // the "do not ask anything first" rule exists to prevent.
-      !screenedSinceAskingForAPerson(transcriptTurns);
+      !screenedSinceAskingForAPerson(transcriptTurns) &&
+      !screenNoteLastTurn;
     // See TRANSFER_AFTER_SCREEN_NOTE: the turn the caller ANSWERS the screen.
     // Everything above still outranks it, and a sales pitch answering the
     // screen is still declined rather than put through.
@@ -879,7 +890,7 @@ export class HandleTurnUseCase {
       !upsetWantsPerson &&
       !screenBeforeTransfer &&
       callerTextsSoFar.some((text) => asksForAPerson(text)) &&
-      screenedSinceAskingForAPerson(transcriptTurns) &&
+      (screenedSinceAskingForAPerson(transcriptTurns) || screenNoteLastTurn) &&
       answerEarnsTransfer(command.transcript, problemDescribed);
     // See TRANSFER_NOW_NOTE: the other half of the screen. A request for a
     // person that the screen deliberately does not apply to is transferred
@@ -1256,7 +1267,7 @@ export class HandleTurnUseCase {
     const toolsThisTurn = tools.filter(
       (tool) =>
         !(emergencyPreChecked && tool.name === "escalateEmergency") &&
-        !(soliciting && tool.name === "transferToHuman"),
+        !((soliciting || screenBeforeTransfer) && tool.name === "transferToHuman"),
     );
 
     // See IN_DANGER. Not left to the model: 2026-10-25, live test, it said
@@ -1445,6 +1456,7 @@ export class HandleTurnUseCase {
       if (
         command.allowedTools.includes("transferToHuman") &&
         !soliciting &&
+        !screenBeforeTransfer &&
         looksLikeUnbackedTransferPromise(turn.text) &&
         !toolCalls.some((call) => call.name === "transferToHuman")
       ) {
@@ -1508,6 +1520,20 @@ export class HandleTurnUseCase {
         }
         // Not offered on a sales call (see toolsThisTurn); refused if asked
         // for anyway.
+        // QA vendor-17, flaky on the live code too: told to ask the reason
+        // first, the model transferred anyway ("Sure, I'll connect you now").
+        // The screening turn asks; it never transfers.
+        if (toolCall.name === "transferToHuman" && screenBeforeTransfer && !soliciting) {
+          pushMessage({
+            role: "tool",
+            toolCallId: toolCall.id,
+            content: JSON.stringify({
+              status: "not_transferred",
+              note: "Ask what they need help with first. Do not transfer on this turn.",
+            }),
+          });
+          continue;
+        }
         if (toolCall.name === "transferToHuman" && soliciting) {
           pushMessage({
             role: "tool",

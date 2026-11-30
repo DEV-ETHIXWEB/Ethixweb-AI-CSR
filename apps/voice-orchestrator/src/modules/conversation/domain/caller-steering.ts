@@ -324,8 +324,11 @@ export function insistsOnAPerson(text: string): boolean {
  * pattern decides "has the screen already happened", so the screen can only
  * ever run once.
  */
+// QA screen1111-02, strict run (1/6 vs live 6/6): Grace screened with
+// "what's the plumbing issue?", which this did not know, so the caller's
+// answer never triggered the transfer.
 const SCREENING_QUESTION =
-  /\bwhat(?:'?s| is)? going on\b|\bgoing on with\b|\bwhat do you need\b|\bwhat (?:can|may) i (?:help|do)\b|\bhow can i help\b|\bwhat(?:'?s| is) (?:it|this|that|the call) about\b|\bwhat brings you\b|\bwhat (?:are|is) you (?:calling|needing)\b/i;
+  /\bwhat(?:'?s| is) (?:the |your )?(?:plumbing )?(?:issue|problem|trouble)\b|\bwhat(?:'?s| is) (?:this|it|that) regarding\b|\bwhat (?:kind|sort|type) of (?:plumbing )?(?:issue|problem|trouble|help)\b|\bwhat(?:'?s| is)? going on\b|\bgoing on with\b|\bwhat do you need\b|\bwhat (?:can|may) i (?:help|do)\b|\bhow can i help\b|\bwhat(?:'?s| is) (?:it|this|that|the call) about\b|\bwhat brings you\b|\bwhat (?:are|is) you (?:calling|needing)\b/i;
 
 /** True when Grace has already put the one screening question to this caller. */
 export function screeningQuestionAsked(agentTexts: readonly string[]): boolean {

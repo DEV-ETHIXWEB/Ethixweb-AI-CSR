@@ -2098,6 +2098,73 @@ describe("HandleTurnUseCase", () => {
     expect(result.responseText.trim()).not.toBe("");
   });
 
+  // QA vendor-17: told to ask the reason first, the model transferred anyway.
+  it("never transfers on the turn that asks a no-reason caller what they need", async () => {
+    const repository = new FakeConversationRepository();
+    repository.seed(baseConversation());
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        { type: "text_delta", text: "Sure, I'll connect you now." },
+        {
+          type: "tool_call",
+          toolCall: { id: "call-1", name: "transferToHuman", arguments: { reason: "caller_requested", summary: "x" } },
+        },
+        { type: "done", stopReason: "tool_use" },
+      ],
+      [
+        { type: "text_delta", text: "Sure, what can I help you with?" },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const transferHandler = { execute: jest.fn().mockResolvedValue({ transferDestination: "+15559876543" }) };
+    const { useCase } = buildUseCase({
+      aiProvider,
+      repository,
+      registeredTools: [{ name: "transferToHuman", handler: transferHandler }],
+    });
+    const result = await useCase.execute(
+      baseCommand({
+        transcript: "hi chris i wanted to talk to larry can you just connect me to the human",
+        allowedTools: ["transferToHuman"],
+      }),
+    );
+    expect(transferHandler.execute).not.toHaveBeenCalled();
+    expect(result.humanTransfer).toBeUndefined();
+  });
+
+  // QA screen1111-02: the screen worded in a way no pattern lists still counts,
+  // because the code itself asked for it last turn.
+  it("transfers on the answer to a screen the code asked for, however Grace worded it", async () => {
+    const repository = new FakeConversationRepository();
+    const first = baseConversation();
+    repository.seed(first);
+    const aiProvider = new FakeAiProvider();
+    aiProvider.responses = [
+      [
+        { type: "text_delta", text: "Sure. Is this about a plumbing problem or a visit you've already had?" },
+        { type: "done", stopReason: "end_turn" },
+      ],
+      [
+        { type: "text_delta", text: "Ah, that's a rough one." },
+        { type: "done", stopReason: "end_turn" },
+      ],
+    ];
+    const { useCase } = buildUseCase({ aiProvider, repository });
+    await useCase.execute(baseCommand({ transcript: "Hi, can I speak to a real person please?" }));
+    await useCase.execute(
+      baseCommand({
+        idempotencyKey: "turn-key-2",
+        transcript: "My water heater is leaking all over the garage floor.",
+      }),
+    );
+    const sent = aiProvider.requests
+      .flatMap((request) => request.messages)
+      .map((message) => (typeof message.content === "string" ? message.content : ""))
+      .join("\n");
+    expect(sent).toContain("Call transferToHuman in THIS reply");
+  });
+
   it("surfaces humanTransfer on the result when transferToHuman succeeds", async () => {
     const repository = new FakeConversationRepository();
     repository.seed(baseConversation());
@@ -2126,7 +2193,11 @@ describe("HandleTurnUseCase", () => {
     });
 
     const result = await useCase.execute(
-      baseCommand({ transcript: "can I talk to a real person", allowedTools: ["transferToHuman"] }),
+      // Since the 2026-11-11 screen, a caller with no reason is asked first; a reason keeps this about the transfer itself.
+      baseCommand({
+        transcript: "my water heater is leaking, can I talk to a real person",
+        allowedTools: ["transferToHuman"],
+      }),
     );
 
     expect(result.humanTransfer).toEqual({
@@ -2250,7 +2321,8 @@ describe("HandleTurnUseCase", () => {
 
     const result = await useCase.execute(
       baseCommand({
-        transcript: "can I just talk to a real person please",
+        // Since the 2026-11-11 screen, a caller with no reason is asked first; a reason keeps this about the transfer itself.
+        transcript: "my water heater is leaking, can I just talk to a real person please",
         allowedTools: ["transferToHuman"],
       }),
     );
@@ -2305,7 +2377,11 @@ describe("HandleTurnUseCase", () => {
       registeredTools: [{ name: "transferToHuman", handler: transferHandler }],
     });
     await useCase.execute(
-      baseCommand({ transcript: "can I talk to someone", allowedTools: ["transferToHuman"] }),
+      // Since the 2026-11-11 screen, a caller with no reason is asked first; a reason keeps this about the transfer itself.
+      baseCommand({
+        transcript: "my water heater is leaking, can I talk to someone",
+        allowedTools: ["transferToHuman"],
+      }),
     );
     return transferHandler;
   };

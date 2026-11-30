@@ -441,3 +441,18 @@ describe("asking for someone in particular", () => {
     expect(asksForSomeone(said)).toBe(false);
   });
 });
+
+describe("the screening question, in the ways Grace actually words it", () => {
+  it.each([
+    "Sure. Quick question first: what's the plumbing issue, so I can point you to the right person?",
+    "Sure, what's the problem you're calling about?",
+    "Happy to help. What's the issue?",
+    "Sure, what's this regarding?",
+    "Can I ask what kind of plumbing problem you're having?",
+  ])("is recognised in %p", (said) => {
+    expect(screeningQuestionAsked([said])).toBe(true);
+  });
+  it("a name question is not the screen", () => {
+    expect(screeningQuestionAsked(["Sure, can I get your name?"])).toBe(false);
+  });
+});
