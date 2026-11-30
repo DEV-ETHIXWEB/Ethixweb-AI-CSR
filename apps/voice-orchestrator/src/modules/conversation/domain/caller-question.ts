@@ -115,3 +115,20 @@ export function answerFirst(note: string): string {
 export const ANSWER_THE_QUESTION_NOTE =
   "[The caller just asked you something. Your FIRST sentence answers it, in their terms, " +
   "before anything else -- never a wrap-up, a read-back or the next question first.]";
+
+/**
+ * QA guards1104-09, flaky on the live code too: "When will I hear back from
+ * someone?" got "I can't see the schedule ... I'll note you want a call
+ * back" and never the one reassurance the caller wanted, that the team will
+ * call them. Never a time: Grace cannot promise one.
+ */
+const ASKS_WHEN_THEY_HEAR_BACK =
+  /\b(?:when|how soon|how long)\b[^.?!]{0,40}\b(?:hear back|hear from|call(?:ing)? (?:me )?back|get back to me|reach out|contact me|someone (?:call|come)|be in touch)\b/i;
+
+export function asksWhenTheyHearBack(transcript: string): boolean {
+  return ASKS_WHEN_THEY_HEAR_BACK.test(transcript);
+}
+
+export const WHEN_THEY_HEAR_BACK_NOTE =
+  "[They asked when they will hear back. Your FIRST sentence says the team will call them " +
+  "back, and that you cannot give an exact time. Never promise a time.]";

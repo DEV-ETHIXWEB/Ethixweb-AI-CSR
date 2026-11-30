@@ -98,6 +98,8 @@ import {
   ANSWER_THE_QUESTION_NOTE,
   answerFirst,
   callerAskedAQuestion,
+  asksWhenTheyHearBack,
+  WHEN_THEY_HEAR_BACK_NOTE,
 } from "../domain/caller-question";
 import { compressMessages } from "../domain/context-window";
 import {
@@ -1045,7 +1047,9 @@ export class HandleTurnUseCase {
       // note instead. Same instruction the prompt already carries; it is here
       // because being the LAST thing the model reads is what makes a rule
       // hold on this model (the whole reason this module has notes at all).
-      annotatedTranscript = `${ANSWER_THE_QUESTION_NOTE} ${annotatedTranscript}`;
+      annotatedTranscript = `${
+        asksWhenTheyHearBack(command.transcript) ? WHEN_THEY_HEAR_BACK_NOTE : ANSWER_THE_QUESTION_NOTE
+      } ${annotatedTranscript}`;
     }
     // The deferred missing-lead reminder (see `leadReminderWanted` above).
     // Skipped entirely on a turn that already carries a directive: the
@@ -1092,6 +1096,14 @@ export class HandleTurnUseCase {
       // See output-guard.ts knownZip and callerJustAsked.
       knownZip: notes.zip ?? null,
       callerJustAsked: owesAnAnswer,
+      // See output-guard.ts couponAllowed.
+      // Not asksAboutADiscount: its "offer" matched "do you guys offer a
+      // maintenance plan", the very question that drew the unasked coupon.
+      couponAllowed: [...callerTextsSoFar, command.transcript].some((text) =>
+        /\b(?:coupons?|discounts?|promo\w*|specials?|deals?|voucher|rebate|money off|anything off|price|prices|pricing|cost|costs|how much|charge|fee|fees|rates?|estimate|quote|afford|expensive|cheap)\b|\$\s?\d/i.test(
+          text,
+        ),
+      ),
       // See output-guard.ts withTheRealNumber: the number Grace reads back
       // has to be one of these, digit for digit.
       knownPhones: [
@@ -1968,6 +1980,7 @@ export class HandleTurnUseCase {
       prefersText?: boolean;
       knownZip?: string | null;
       callerJustAsked?: boolean;
+      couponAllowed?: boolean;
     },
     onChunk?: (text: string) => void,
     /** What earlier passes of this same turn already said, so a later pass cannot say it again. */
@@ -2011,6 +2024,7 @@ export class HandleTurnUseCase {
       ],
       guardFacts.knownZip ?? null,
       guardFacts.callerJustAsked ?? false,
+      guardFacts.couponAllowed ?? true,
     );
     const emit = (segment: string): void => {
       const guarded = guard.apply(segment);

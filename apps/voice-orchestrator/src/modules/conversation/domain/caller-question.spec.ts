@@ -1,4 +1,4 @@
-import { answerFirst, callerAskedAQuestion } from "./caller-question";
+import { answerFirst, asksWhenTheyHearBack, callerAskedAQuestion } from "./caller-question";
 
 /**
  * 2026-10-22 tester call: "when asked 'can someone come out today?' it
@@ -75,5 +75,18 @@ describe("questions with 'you guys' in them", () => {
 
   it("an ordinary statement is not", () => {
     expect(callerAskedAQuestion("my water heater stopped working last night")).toBe(false);
+  });
+});
+
+describe("asking when they will hear back", () => {
+  it.each([
+    "My toilet keeps running. When will I hear back from someone?",
+    "how soon will someone call me back",
+    "when can i expect you to get back to me",
+  ])("is recognised in %p", (said) => {
+    expect(asksWhenTheyHearBack(said)).toBe(true);
+  });
+  it.each(["when did the leak start", "how long has it been leaking"])("is not read into %p", (said) => {
+    expect(asksWhenTheyHearBack(said)).toBe(false);
   });
 });

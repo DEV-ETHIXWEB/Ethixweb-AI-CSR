@@ -1359,3 +1359,20 @@ describe("OutputGuard: nothing is said after asking the caller to confirm", () =
     expect(said).not.toMatch(/wait|correct that/i);
   });
 });
+
+// QA fullmix-04: asked about a maintenance plan, Grace offered "$250 off a
+// water heater" that nobody asked about.
+describe("OutputGuard: no coupon nobody asked about", () => {
+  const reply =
+    "I don't have details on a yearly maintenance plan, but I'll make sure the team knows you asked. Right now, a $250 water heater discount might help.";
+  const guard = (allowed: boolean) =>
+    new OutputGuard([], false, "", null, null, false, [], [], false, false, [], null, false, allowed);
+  it("drops it when the caller never asked about price or money off", () => {
+    const said = guard(false).apply(reply);
+    expect(said).not.toMatch(/\$250|discount/);
+    expect(said).toContain("the team knows you asked");
+  });
+  it("keeps it when they did ask", () => {
+    expect(guard(true).apply(reply)).toContain("$250");
+  });
+});

@@ -513,7 +513,8 @@ export type GuardAction =
   | "wrong_phone_readback"
   | "wrong_zip_readback"
   | "second_question"
-  | "after_confirmation";
+  | "after_confirmation"
+  | "unasked_coupon";
 
 /**
  * 2026-10-23 client call: the callback number read back as
@@ -531,6 +532,9 @@ export type GuardAction =
 // "+" or "plus" without the 1 goes with the number too.
 const PHONE_RUN = /(?:(?:\+|\bplus\s+)\s?(?:1[\s.-]*)?)?(?:\d[\s.()-]{0,2}){6,11}\d/gi;
 const PHONE_READBACK_MAX_EDITS = 2;
+
+/** A sentence offering money off. See OutputGuard's couponAllowed. */
+const COUPON_SENTENCE = /\$\s?\d+|\b\d+\s*(?:%|percent)\s*off\b|\b(?:coupons?|discounts?|promotions?)\b/i;
 
 /** A spoken ZIP after the word ZIP: "ZIP code is 9, 8, 0, 3, 2", "ZIP 9-8-1-oh-1". */
 const SPOKEN_ZIP = /(\bzip(?:\s+code)?(?:\s+is)?[\s:,]*)((?:(?:\d|oh)[\s,-]*){4}(?:\d|oh))(?![\s,-]*(?:\d|oh)\b)/gi;
@@ -932,6 +936,13 @@ export class OutputGuard {
      * After a caller's own question, last turn's question is not re-asked.
      */
     private readonly callerJustAsked = false,
+    /**
+     * The caller has asked about price, a discount or a coupon this call.
+     * QA fullmix-04, flaky on the live code too: asked about a yearly
+     * maintenance plan, Grace volunteered "$250 off a water heater". Prompt
+     * wording made it worse, so a coupon nobody asked about is dropped here.
+     */
+    private readonly couponAllowed = true,
   ) {
     this.spokeAlready = alreadySpokeThisTurn;
     /**
@@ -1419,6 +1430,10 @@ export class OutputGuard {
       // nothing she adds after it can be anything but noise.
       if (this.confirmationAsked) {
         this.actions.push("after_confirmation");
+        continue;
+      }
+      if (!this.couponAllowed && COUPON_SENTENCE.test(plain)) {
+        this.actions.push("unasked_coupon");
         continue;
       }
       if (isQuestion(sentence) && this.questionsThisTurn.length > 0) {
