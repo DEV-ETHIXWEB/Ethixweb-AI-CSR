@@ -1408,3 +1408,18 @@ describe("OutputGuard: a stock line counts toward the word limit", () => {
     expect(said.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(35);
   });
 });
+
+// Strict QA 2026-11-30: reasoning said aloud to callers.
+describe("OutputGuard: Grace's own reasoning is never spoken", () => {
+  it.each([
+    "I need a clear yes to the name and address before saving. I'll ask again plainly. Is that right?",
+    "They now say 1, 9, 1, 2, 9th Avenue West. Got it, 1-9-1-2 9th Avenue West. Is that right?",
+  ])("drops the reasoning in %p", (reply) => {
+    const said = new OutputGuard().apply(reply);
+    expect(said).not.toMatch(/before saving|ask again|clear yes|they now say/i);
+    expect(said).toContain("Is that right?");
+  });
+  it("leaves an ordinary line alone", () => {
+    expect(new OutputGuard().apply("Could you say that again? I didn't catch it.")).toContain("say that again");
+  });
+});
