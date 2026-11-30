@@ -744,12 +744,16 @@ export class CallSessionOrchestrator {
     // ttsPlaying/onSpeechStarted mechanism `speak()` already uses for
     // every later turn, not a special case for this one.
     if (greeting) {
-      // 2026-10-25, the client, after asking for it again "a bit slower":
-      // "please use that slower tone always ... hi this is grace at all
-      // phase plumbing what can i help you".
+      // 2026-11-30, the client after a test call: "when the AI answered the
+      // call, it seemed to have one voice. But then when it got into the
+      // conversation, it seemed to have another voice." The greeting was
+      // said with the [slowly] read-back profile (speed 0.84), and at that
+      // speed ElevenLabs changes the voice's character, not just its pace.
+      // The greeting now uses the same delivery as every other reply; the
+      // comma after the name still sets it apart (see buildOpeningGreeting).
       this.greetingPlaying = true;
       try {
-        await this.speak(`[slowly] ${greeting}`, sink);
+        await this.speak(greeting, sink);
       } finally {
         this.greetingPlaying = false;
         this.greetingPlaybackEndsAt = Date.now() + this.millisUntilPlaybackEnds();

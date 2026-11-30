@@ -458,11 +458,16 @@ describe("CallSessionOrchestrator", () => {
       expect(orchestratorClient.interruptCalls[0]?.req.tenantId).toBe("tenant-1");
     });
 
-    it("2026-10-25, the client: says the greeting slowly", async () => {
-      const { orchestrator, tts } = buildOrchestratorUnderTest();
+    it("2026-11-30, the client: the greeting is in the same voice as the rest of the call", async () => {
+      const { orchestrator, stt, tts } = buildOrchestratorUnderTest();
       await orchestrator.onCallStart(baseParams(), new FakeMediaStreamSink());
       expect(tts.synthesizeCalls[0]).toBe("Thanks for calling, how can I help?");
-      expect(tts.voiceSettingsCalls[0]!.speed).toBeLessThan(0.9);
+      stt.sessions[0]!.emitFinalTranscript("my toilet is clogged", 0.9);
+      await flushMicrotasks();
+      const greetingVoice = tts.voiceSettingsCalls[0];
+      const replyVoice = tts.voiceSettingsCalls.at(-1);
+      expect(tts.voiceSettingsCalls.length).toBeGreaterThanOrEqual(2);
+      expect(greetingVoice).toEqual(replyVoice);
     });
 
     it("2026-10-24: warms the voice up as the call starts", async () => {
