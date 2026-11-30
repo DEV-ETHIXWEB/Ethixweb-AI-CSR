@@ -50,7 +50,7 @@ describe("PLATFORM_BASE_PROMPT v53", () => {
   const lower = prompt.toLowerCase();
 
   it("is versioned and far shorter than the 11,000-word v52", () => {
-    expect(PLATFORM_BASE_PROMPT_VERSION).toBe("v63");
+    expect(PLATFORM_BASE_PROMPT_VERSION).toBe("v64");
     // 3700 -> 3850 on 2026-11-11. v61 replaced one transfer rule with three
     // (transfer when the reason is known, screen when it is not, decline a
     // pitch), which cannot be said in fewer words than the single rule it
@@ -59,7 +59,12 @@ describe("PLATFORM_BASE_PROMPT v53", () => {
     // compressing the rules further made them vaguer exactly where the model
     // has to be precise. Still 65% shorter than the 11,000-word v52, which is
     // what this limit is really guarding.
-    expect(prompt.split(/\s+/).length).toBeLessThan(3850);
+    // 3850 -> 4000 on 2026-11-30, the client's test call: "too rigid ... more
+    // like a question and answer thing rather than a flowing conversation".
+    // v64 adds the receptionist role, conversational replies, working with
+    // inexact answers, and handling a read-back correction: about 130 words,
+    // still cached between turns.
+    expect(prompt.split(/\s+/).length).toBeLessThan(4000);
   });
 
   describe("core boundaries", () => {
@@ -424,5 +429,26 @@ describe("PLATFORM_BASE_PROMPT v53", () => {
         "if a tool fails or rejects your input, never mention it to the caller",
       );
     });
+  });
+});
+
+// 2026-11-30, the client's test call and feedback: "too rigid", "gets stuck
+// or goes into a loop" when an answer is not exact, and "make it clear up
+// front" that this is a receptionist taking details for a plumber.
+describe("PLATFORM_BASE_PROMPT v64: a receptionist, not a questionnaire", () => {
+  const lower = PLATFORM_BASE_PROMPT_V1.toLowerCase();
+  it("is the front-desk receptionist, not a plumber", () => {
+    expect(lower).toContain("front-desk receptionist, not a plumber");
+    expect(lower).toContain("the plumber will go over that when they call");
+  });
+  it("talks like a conversation, not a form", () => {
+    expect(lower).toContain("not a form being filled in");
+  });
+  it("works with inexact answers and never asks the same question word for word twice", () => {
+    expect(lower).toContain("callers rarely answer exactly");
+    expect(lower).toContain("never ask the same question word for word twice");
+  });
+  it("asks which part is wrong only when the caller did not say, and uses the correction", () => {
+    expect(lower).toContain("if they say something is wrong without saying what, ask which part");
   });
 });

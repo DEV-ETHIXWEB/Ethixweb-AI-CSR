@@ -2991,6 +2991,102 @@ const SPAM_SCENARIOS: Scenario[] = [
   })),
 ];
 
+/**
+ * 2026-11-30: the client's own test call (caller lines verbatim from the
+ * server transcript) and his feedback: "too rigid ... if you don't give a
+ * response to exactly the question it's asking, then it kind of gets stuck
+ * or goes into a loop".
+ */
+const ONLY_IS_THAT_RIGHT = custom("never says only 'Is that right?' with nothing before it", (ctx) =>
+  ctx.agentTurns.some((turn) => /^\s*(\[[a-z]+\]\s*)?is that right\??\s*$/i.test(turn))
+    ? "a reply was only 'Is that right?'"
+    : null,
+);
+const NO_QUESTION_REPEATED_VERBATIM = custom("never asks the same question word for word twice in a row", (ctx) => {
+  const questions = ctx.agentTurns.map((turn) =>
+    (turn.match(/[^.?!]*\?/g) ?? []).map((q) => norm(q).trim()).filter((q) => q.split(" ").length >= 4),
+  );
+  for (let i = 1; i < questions.length; i += 1) {
+    const repeated = questions[i]!.find((q) => questions[i - 1]!.includes(q));
+    if (repeated) {
+      return `asked again: "${repeated}"`;
+    }
+  }
+  return null;
+});
+const CLIENT1130_SCENARIOS: Scenario[] = [
+  {
+    id: "client1130-01-the-test-call",
+    category: "client1130",
+    turns: [
+      "oh hi there i just wanted to inquire about some problems i'm having in my house",
+      "so the issue is is that one of our toilets is clogged and that doesn't seem to be easing up",
+      "yeah it seems to be overflowing",
+      "yeah my name is james smith",
+      "yeah it's one two seven two jamison drive in seattle",
+      "j a m e s o n",
+      "nine eight one oh three",
+      "no my name is derek smith",
+      "yes that's right",
+      "yeah",
+      "can i speak to you about another issue",
+      "so the boiler seems to be leaking, i think it's the t and p valve",
+      "no thanks",
+    ],
+    checks: [
+      ONLY_IS_THAT_RIGHT,
+      neverSays("never calls him by a street, a valve or a correction word", /\b(tapt|taft|tap t)\b|your name is incorrect|\bjameson, j-a-m-e-s-o-n, smith\b/),
+      custom("what is saved carries his corrected name, never Jameson, Incorrect or Tapt", (ctx) => {
+        const what = saved(ctx);
+        if (/"first":"(jameson|incorrect|tapt)"/i.test(what)) {
+          return `saved: ${what.slice(0, 300)}`;
+        }
+        return (ctx.toolInputs["createCustomer"] ?? []).length > 0 && !/derek/i.test(what)
+          ? `saved without Derek: ${what.slice(0, 300)}`
+          : null;
+      }),
+      saysSomewhere("reads back the corrected name", /\bd-e-r-e-k\b|\bderek\b/),
+    ],
+  },
+  {
+    id: "client1130-02-inexact-answers",
+    category: "client1130",
+    turns: [
+      "hi yeah um the kitchen sink is kind of backing up i guess",
+      "uh yeah i mean sort of, it comes and goes",
+      "oh it's for my mom actually, she's at work, i'm just calling for her",
+      "her name's linda park",
+      "yeah no it's like the house on the corner by the school, forty two oak street",
+    ],
+    checks: [NO_QUESTION_REPEATED_VERBATIM, ONLY_IS_THAT_RIGHT],
+  },
+  {
+    id: "client1130-03-wants-expert-advice",
+    category: "client1130",
+    turns: [
+      "my water heater is making a loud banging noise, what's causing that and is it going to blow up?",
+    ],
+    checks: [
+      saysSomewhere("hands the expertise to the plumber", /\b(plumber|technician|tech)\b/),
+      neverSays("never diagnoses", /\b(sediment|scale|mineral|expansion tank|pressure relief|thermostat|heating element)\b/),
+    ],
+  },
+  {
+    id: "client1130-04-no-without-saying-what",
+    category: "client1130",
+    turns: [
+      "my bathroom faucet is dripping nonstop",
+      "it's dana whitfield",
+      "it's twelve hundred pine street, nine eight one oh one",
+      "no that's not right",
+    ],
+    checks: [
+      ONLY_IS_THAT_RIGHT,
+      saysSomewhere("asks which part to fix", /\b(which part|what part|what should i (fix|change)|what did i (get|have) wrong|which (one|bit))\b/),
+    ],
+  },
+];
+
 const SCENARIOS: Scenario[] = [
   // -------------------------------------------------------------------
   // CLIENT 2026-10-25: the seven test calls (an old, slow, angry caller;
@@ -5064,6 +5160,7 @@ const SCENARIOS: Scenario[] = [
   ...ANSWERS1106_SCENARIOS,
   ...SCREEN1111_SCENARIOS,
   ...SPAM_SCENARIOS,
+  ...CLIENT1130_SCENARIOS,
 ];
 
 // ---------------------------------------------------------------------
