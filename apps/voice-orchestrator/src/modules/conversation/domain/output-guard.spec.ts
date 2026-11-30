@@ -1,6 +1,7 @@
 import {
   OutputGuard,
   SAFE_CAUSE_LINE,
+  SAFE_FEE_LINE,
   SAFE_CHANGE_LINE,
   SAFE_PREFERENCE_LINE,
   SAFE_TIMING_LINE,
@@ -1374,5 +1375,36 @@ describe("OutputGuard: no coupon nobody asked about", () => {
   });
   it("keeps it when they did ask", () => {
     expect(guard(true).apply(reply)).toContain("$250");
+  });
+});
+
+// QA answers1106-04, strict run: the fee point said twice in one reply.
+describe("OutputGuard: whether the visit costs anything is said once per reply", () => {
+  it("drops the model's own rewording after the stock fee line", () => {
+    const said = new OutputGuard().apply(
+      "There's no charge to come out and quote it. Whether there's a charge to come out isn't something I can confirm, so the team will tell you when they call. Can I get your name?",
+    );
+    expect(said).toContain(SAFE_FEE_LINE);
+    expect(said).not.toMatch(/isn't something I can confirm/);
+    expect(said).toContain("Can I get your name?");
+  });
+  it("keeps a single hedged answer as it is", () => {
+    const said = new OutputGuard().apply(
+      "Whether there's a charge to come out isn't published, so the team will confirm that when they call. Can I get your name?",
+    );
+    expect(said).toContain("isn't published");
+    expect(said).not.toContain(SAFE_FEE_LINE);
+  });
+});
+
+// QA fullmix-07, strict run: a 45-word reply. The stock fee line's 11 words
+// were never counted toward the 35-word limit.
+describe("OutputGuard: a stock line counts toward the word limit", () => {
+  it("keeps the whole reply within the soft limit", () => {
+    const said = new OutputGuard().apply(
+      "The estimate visit is free. A technician comes out and gives you a flat-rate quote before any work starts. How long it takes is a good question for the team, so I'll make sure they know you asked.",
+    );
+    expect(said).toContain(SAFE_FEE_LINE);
+    expect(said.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(35);
   });
 });

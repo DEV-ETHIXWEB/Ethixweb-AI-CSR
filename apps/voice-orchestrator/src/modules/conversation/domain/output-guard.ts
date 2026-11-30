@@ -534,10 +534,12 @@ const PHONE_RUN = /(?:(?:\+|\bplus\s+)\s?(?:1[\s.-]*)?)?(?:\d[\s.()-]{0,2}){6,11
 const PHONE_READBACK_MAX_EDITS = 2;
 
 /** A sentence offering money off. See OutputGuard's couponAllowed. */
-const COUPON_SENTENCE = /\$\s?\d+|\b\d+\s*(?:%|percent)\s*off\b|\b(?:coupons?|discounts?|promotions?)\b/i;
+const COUPON_SENTENCE =
+  /\$\s?\d+|\b\d+\s*(?:%|percent)\s*off\b|\b(?:coupons?|discounts?|promotions?)\b/i;
 
 /** A spoken ZIP after the word ZIP: "ZIP code is 9, 8, 0, 3, 2", "ZIP 9-8-1-oh-1". */
-const SPOKEN_ZIP = /(\bzip(?:\s+code)?(?:\s+is)?[\s:,]*)((?:(?:\d|oh)[\s,-]*){4}(?:\d|oh))(?![\s,-]*(?:\d|oh)\b)/gi;
+const SPOKEN_ZIP =
+  /(\bzip(?:\s+code)?(?:\s+is)?[\s:,]*)((?:(?:\d|oh)[\s,-]*){4}(?:\d|oh))(?![\s,-]*(?:\d|oh)\b)/gi;
 
 /** See OutputGuard's knownZip: a ZIP read back is the one the caller said. */
 function withTheRealZip(sentence: string, knownZip: string | null): string {
@@ -549,7 +551,10 @@ function withTheRealZip(sentence: string, knownZip: string | null): string {
     if (digits === knownZip) {
       return whole;
     }
-    return `${lead}${knownZip.split("").map((d) => (d === "0" ? "oh" : d)).join("-")}`;
+    return `${lead}${knownZip
+      .split("")
+      .map((d) => (d === "0" ? "oh" : d))
+      .join("-")}`;
   });
 }
 
@@ -1092,6 +1097,9 @@ export class OutputGuard {
    * second is the second. That is the order Grace says them in, and it is
    * the only mapping available once the letters themselves are wrong.
    */
+  /** This reply has already said whether the visit costs anything; see aboutTheVisitCharge. */
+  private visitChargeAnswered = false;
+
   /** Grace has asked "Is that right?" this pass; see the after_confirmation rule. */
   private confirmationAsked = false;
 
@@ -1291,6 +1299,7 @@ export class OutputGuard {
           if (!this.used.has(replacement)) {
             this.used.add(replacement);
             out.push(`${replacement} `);
+            this.wordsSoFar += replacement.split(/\s+/).filter(Boolean).length;
           }
           continue;
         }
@@ -1307,8 +1316,27 @@ export class OutputGuard {
         if (!this.used.has(SAFE_DISPATCH_LINE)) {
           this.used.add(SAFE_DISPATCH_LINE);
           out.push(`${SAFE_DISPATCH_LINE} `);
+          this.wordsSoFar += SAFE_DISPATCH_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
+      }
+      // QA answers1106-04, strict run: the stock fee line replaced a claim,
+      // then the model said the same thing again in its own words ("Whether
+      // there's a charge to come out isn't something I can confirm, so the
+      // team will tell you when they call"): one point said twice, 38 words.
+      // The visit's charge is answered once per reply, whichever came first.
+      const aboutTheVisitCharge =
+        !isQuestion(sentence) &&
+        ((VISIT_WORDS.test(plain) && FEE_WORDS.test(plain)) || IS_FREE.test(plain)) &&
+        !DIAGNOSTIC_CHARGE.test(plain) &&
+        !FREE_WITH_ITS_CONDITION.test(plain) &&
+        !/\b(?:off|coupon|discount)\b/i.test(plain);
+      if (aboutTheVisitCharge && this.visitChargeAnswered) {
+        this.actions.push("fee_claim");
+        continue;
+      }
+      if (aboutTheVisitCharge && FEE_HEDGE.test(plain)) {
+        this.visitChargeAnswered = true;
       }
       if (
         !isQuestion(sentence) &&
@@ -1323,7 +1351,9 @@ export class OutputGuard {
         this.actions.push("fee_claim");
         if (!this.used.has(SAFE_FEE_LINE)) {
           this.used.add(SAFE_FEE_LINE);
+          this.visitChargeAnswered = true;
           out.push(`${SAFE_FEE_LINE} `);
+          this.wordsSoFar += SAFE_FEE_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1334,6 +1364,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_COVERAGE_LINE)) {
           this.used.add(SAFE_COVERAGE_LINE);
           out.push(`${SAFE_COVERAGE_LINE} `);
+          this.wordsSoFar += SAFE_COVERAGE_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1348,6 +1379,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_NEW_BUILD_LINE)) {
           this.used.add(SAFE_NEW_BUILD_LINE);
           out.push(`${SAFE_NEW_BUILD_LINE} `);
+          this.wordsSoFar += SAFE_NEW_BUILD_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1373,6 +1405,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_PRICE_POLICY_LINE)) {
           this.used.add(SAFE_PRICE_POLICY_LINE);
           out.push(`${SAFE_PRICE_POLICY_LINE} `);
+          this.wordsSoFar += SAFE_PRICE_POLICY_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1386,6 +1419,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_SCOPE_LINE)) {
           this.used.add(SAFE_SCOPE_LINE);
           out.push(`${SAFE_SCOPE_LINE} `);
+          this.wordsSoFar += SAFE_SCOPE_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1394,6 +1428,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_CALL_AHEAD_LINE)) {
           this.used.add(SAFE_CALL_AHEAD_LINE);
           out.push(`${SAFE_CALL_AHEAD_LINE} `);
+          this.wordsSoFar += SAFE_CALL_AHEAD_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1402,6 +1437,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_CAUSE_LINE)) {
           this.used.add(SAFE_CAUSE_LINE);
           out.push(`${SAFE_CAUSE_LINE} `);
+          this.wordsSoFar += SAFE_CAUSE_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
@@ -1410,6 +1446,7 @@ export class OutputGuard {
         if (!this.used.has(SAFE_CHANGE_LINE)) {
           this.used.add(SAFE_CHANGE_LINE);
           out.push(`${SAFE_CHANGE_LINE} `);
+          this.wordsSoFar += SAFE_CHANGE_LINE.split(/\s+/).filter(Boolean).length;
         }
         continue;
       }
