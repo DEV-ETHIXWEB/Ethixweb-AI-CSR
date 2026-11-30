@@ -72,6 +72,11 @@ const NAME_STATEMENT =
 const NAME_FIRST_STATEMENT =
   /(?:^|[.,!?]\s*)([a-z][a-z'-]+)(?:\s+([a-z][a-z'-]+))?\s+(?:here|speaking)\b/gi;
 const NOT_A_NAME = new Set([
+  // 2026-11-30 client call: "the name is incorrect" became the name Incorrect.
+  "incorrect",
+  "different",
+  "misspelled",
+  "same",
   "a",
   "an",
   "and",
@@ -195,8 +200,13 @@ export function buildCallNotes(
 ): CallNotes {
   const callerTexts = rawCallerTexts.map(withoutAccents);
   const turns = rawTurns.map((turn) => ({ ...turn, text: withoutAccents(turn.text) }));
+  // 2026-11-30 client call: "Could you spell the street name?" made every
+  // later run of letters count as a NAME spelling: the street's "j a m e s o
+  // n" became the name Jameson, and "the t a p t and p valve" became Tapt.
+  // Only a request to spell the name counts.
   const spellingAsked = turns.some(
-    (turn) => turn.speaker === "agent" && /\bspell\b/i.test(turn.text),
+    (turn) =>
+      turn.speaker === "agent" && /\bspell\b/i.test(turn.text) && !STREET_SPELL_ASK.test(turn.text),
   );
   const utterances = nameUtterances(callerTexts, turns);
   const nameTexts = utterances.map((utterance) => utterance.text);
@@ -218,6 +228,8 @@ export function buildCallNotes(
   // caller said they are spelling or giving their name, or the letters match
   // the name they gave.
   const spellings = spelledNamesIn(nameTexts, spellingAsked)
+    // Letters answering "spell the street" spell the street.
+    .filter((spelling) => utterances[spelling.index]?.answersStreetSpelling !== true)
     .filter((spelling) =>
       // 2026-10-30, Prateek's call: "not t it's d t t for top s m n" became
       // the name "Dttsmn". Letters with no vowel are not a name (Ng still is).
@@ -922,12 +934,22 @@ function likeness(a: string, b: string): number {
 function nameUtterances(
   callerTexts: readonly string[],
   turns: ReadonlyArray<{ speaker: string; text: string }>,
-): Array<{ text: string; answersNameQuestion: boolean; askedForName: boolean }> {
+): Array<{
+  text: string;
+  answersNameQuestion: boolean;
+  askedForName: boolean;
+  answersStreetSpelling?: boolean;
+}> {
   const fromTurns = turns.filter((turn) => turn.speaker === "caller").map((turn) => turn.text);
   const matches =
     fromTurns.length === callerTexts.length &&
     fromTurns.every((text, index) => text === callerTexts[index]);
-  const said: Array<{ text: string; answersNameQuestion: boolean; askedForName: boolean }> = [];
+  const said: Array<{
+    text: string;
+    answersNameQuestion: boolean;
+    askedForName: boolean;
+    answersStreetSpelling?: boolean;
+  }> = [];
   if (matches) {
     let previousWasCaller = false;
     let lastAgent = "";
@@ -937,8 +959,11 @@ function nameUtterances(
       } else if (turn.speaker === "caller") {
         said.push({
           text: turn.text,
-          answersNameQuestion: NAME_QUESTION.test(lastAgent) || /\bspell\b/i.test(lastAgent),
+          answersNameQuestion:
+            NAME_QUESTION.test(lastAgent) ||
+            (/\bspell\b/i.test(lastAgent) && !STREET_SPELL_ASK.test(lastAgent)),
           askedForName: NAME_QUESTION.test(lastAgent),
+          answersStreetSpelling: STREET_SPELL_ASK.test(lastAgent),
         });
       } else {
         lastAgent = turn.text.replace(/[’‘]/g, "'");
@@ -955,7 +980,12 @@ function nameUtterances(
       ...callerTexts.map((text) => ({ text, answersNameQuestion: false, askedForName: false })),
     );
   }
-  const joined: Array<{ text: string; answersNameQuestion: boolean; askedForName: boolean }> = [];
+  const joined: Array<{
+    text: string;
+    answersNameQuestion: boolean;
+    askedForName: boolean;
+    answersStreetSpelling?: boolean;
+  }> = [];
   for (const piece of said) {
     const before = joined.at(-1);
     if (before !== undefined && endsMidSpelling(before.text) && isOnlyLetters(piece.text)) {
@@ -966,6 +996,10 @@ function nameUtterances(
   }
   return joined;
 }
+
+/** Grace asking to spell the street, road, city or address, not the name. */
+const STREET_SPELL_ASK =
+  /\bspell\b[^.?!]*\b(?:street|road|avenue|drive|boulevard|lane|way|court|place|address|city|town)\b/i;
 
 const LAST_NAME_QUESTION = /\b(last name|surname|family name)\b/i;
 const NAME_ANSWER_FILLER = new Set([

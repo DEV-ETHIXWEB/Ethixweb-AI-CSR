@@ -1435,3 +1435,64 @@ describe("a three-word name survives being repeated and spelled (2026-11-05)", (
     expect(stated([said])).toBe(expected);
   });
 });
+
+
+// 2026-11-30, the client's own test call, word for word.
+describe("buildCallNotes: the 2026-11-30 client call", () => {
+  const turns = (pairs: Array<["caller" | "agent", string]>) =>
+    pairs.map(([speaker, text]) => ({ speaker, text }));
+  const notesAfter = (pairs: Array<["caller" | "agent", string]>) => {
+    const t = turns(pairs);
+    return buildCallNotes(
+      t.filter((turn) => turn.speaker === "caller").map((turn) => turn.text),
+      t,
+    );
+  };
+  const opening: Array<["caller" | "agent", string]> = [
+    ["agent", "Got it. What seems to be the problem in your house?"],
+    ["caller", "so the issue is that one of our toilets is clogged"],
+    ["agent", "I understand, that sounds urgent. Can I get your name, please?"],
+    ["caller", "yeah my name is james smith"],
+    ["agent", "Got it, James. Now, can you provide me with your service address?"],
+    ["caller", "yeah it's one two seven two jamison drive in seattle"],
+    ["agent", "Could you spell the street name for me, please?"],
+    ["caller", "j a m e s o n"],
+  ];
+
+  it("letters spelling the street do not become the caller's name", () => {
+    const notes = notesAfter(opening);
+    expect(notes.statedName).toBe("James Smith");
+    expect(notes.spelledName).toBeNull();
+  });
+
+  it("'the name is incorrect' is not a name, and the correction stands", () => {
+    const notes = notesAfter([
+      ...opening,
+      ["agent", "Let me make sure I have it right: James, J-A-M-E-S, Smith, S-M-I-T-H, at 1-2-7-2 jamison drive. Is that right?"],
+      ["caller", "no my name is derek smith"],
+      ["agent", "Which part is incorrect?"],
+      ["caller", "the name is incorrect"],
+    ]);
+    expect(notes.statedName).toBe("Derek Smith");
+  });
+
+  it("'the t a p t and p valve' later in the call is not a name spelling", () => {
+    const notes = notesAfter([
+      ...opening,
+      ["agent", "And is 6-oh-4-5-5-5-1-2-3-4 the best number to reach you?"],
+      ["caller", "i think it's the t a p t and p valve"],
+    ]);
+    expect(notes.spelledName).toBeNull();
+    expect(notes.statedName).toBe("James Smith");
+  });
+
+  it("a name spelling Grace asked for is still taken", () => {
+    const notes = notesAfter([
+      ["agent", "Can I get your name, please?"],
+      ["caller", "my name is derek smith"],
+      ["agent", "Could you spell your name for me?"],
+      ["caller", "d e r e k s m i t h"],
+    ]);
+    expect(notes.spelledName).not.toBeNull();
+  });
+});
