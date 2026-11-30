@@ -43,6 +43,12 @@ export interface CallNotes {
   fixtures: string[];
   /** What they called about, in their own words; see problemInTheirWords. */
   problemInWords: string | null;
+  /**
+   * Letters the caller gave when Grace asked them to spell the STREET.
+   * 2026-11-30 client call: after "j a m e s o n" for the street, Grace said
+   * "Thanks, Jameson" and read the name back as Jameson Smith.
+   */
+  streetSpelled?: string;
 }
 
 /**
@@ -227,6 +233,30 @@ export function buildCallNotes(
   // there is a reason to read them as one: Grace asked for a spelling, the
   // caller said they are spelling or giving their name, or the letters match
   // the name they gave.
+  // Same call, as QA replays it: the caller spells the street unasked, right
+  // after giving the address. Letters that match a word of a street the
+  // caller has already said, better than they match the name they gave,
+  // spell the street.
+  {
+    const streetWords = callerTexts
+      .map((text) => lastStreet([text]))
+      .filter((street): street is string => street !== null)
+      .flatMap((street) => street.toLowerCase().split(/\s+/))
+      .filter((word) => /^[a-z]{4,}$/.test(word));
+    const nameWords = (stated ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    for (const utterance of utterances) {
+      const letters = (utterance.text.toLowerCase().match(/\b[a-z]\b/g) ?? []).join("");
+      if (letters.length < 4 || utterance.answersStreetSpelling) {
+        continue;
+      }
+      const toStreet = Math.max(0, ...streetWords.map((word) => likeness(letters, word)));
+      const toName = Math.max(0, ...nameWords.map((word) => likeness(letters, word)));
+      if (toStreet >= 0.7 && toStreet > toName) {
+        utterance.answersStreetSpelling = true;
+        utterance.answersNameQuestion = false;
+      }
+    }
+  }
   const spellings = spelledNamesIn(nameTexts, spellingAsked)
     // Letters answering "spell the street" spell the street.
     .filter((spelling) => utterances[spelling.index]?.answersStreetSpelling !== true)
@@ -417,12 +447,17 @@ export function buildCallNotes(
     }
   }
   const lastNameMaybe = stated ? lastNameOnItsOwn(utterances, stated) : null;
+  const streetSpelling = utterances
+    .filter((utterance) => utterance.answersStreetSpelling === true)
+    .map((utterance) => (utterance.text.toLowerCase().match(/\b[a-z]\b/g) ?? []).join(""))
+    .filter((letters) => letters.length >= 3)
+    .at(-1);
   return {
     spellingAsked,
     spelledName: spelled,
     statedName: stated,
     ...(lastNameMaybe ? { lastNameMaybe } : {}),
-    street: lastStreet(callerTexts),
+    street: withStreetSpelling(lastStreet(callerTexts), streetSpelling),
     ...(lastStreet(callerTexts) === null
       ? (() => {
           const run = overlongHouseNumber(callerTexts);
@@ -435,7 +470,33 @@ export function buildCallNotes(
     timing: lastMatch(callerTexts, TIMING),
     fixtures: mentionedFixtures(callerTexts),
     problemInWords: problemInTheirWords(callerTexts, turns),
+    ...(streetSpelling ? { streetSpelled: streetSpelling } : {}),
   };
+}
+
+/**
+ * The street as heard, with the word the caller spelled replaced by their
+ * letters: "1272 jamison drive" spelled "j a m e s o n" is 1272 jameson drive.
+ */
+function withStreetSpelling(street: string | null, spelled: string | undefined): string | null {
+  if (!street || !spelled) {
+    return street;
+  }
+  const words = street.split(/\s+/);
+  let best = -1;
+  let bestLikeness = 0.7;
+  words.forEach((word, at) => {
+    const score = likeness(word.toLowerCase(), spelled);
+    if (/^[a-z]{3,}$/i.test(word) && score >= bestLikeness) {
+      best = at;
+      bestLikeness = score;
+    }
+  });
+  if (best < 0) {
+    return street;
+  }
+  words[best] = spelled;
+  return words.join(" ");
 }
 
 /**
@@ -613,6 +674,13 @@ export function formatCallNotes(notes: CallNotes): string | null {
   }
   if (notes.street) {
     facts.push(`street address as heard: "${notes.street}"`);
+  }
+  if (notes.streetSpelled) {
+    facts.push(
+      `the STREET name, spelled by the caller: ${notes.streetSpelled.toUpperCase().split("").join("-")}. ` +
+        "Spell the street this way. These letters are the street, never the caller's name: " +
+        "do not call them by it",
+    );
   }
   if (!notes.street && notes.longHouseNumberRun) {
     facts.push(

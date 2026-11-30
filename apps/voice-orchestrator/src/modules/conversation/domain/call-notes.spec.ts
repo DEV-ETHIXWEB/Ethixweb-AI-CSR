@@ -1465,6 +1465,40 @@ describe("buildCallNotes: the 2026-11-30 client call", () => {
     expect(notes.spelledName).toBeNull();
   });
 
+  it("the street's spelling is handed over as the street's, so Grace never calls him by it", () => {
+    const notes = notesAfter(opening);
+    expect(notes.streetSpelled).toBe("jameson");
+    const said = formatCallNotes(notes) ?? "";
+    expect(said).toContain("J-A-M-E-S-O-N");
+    expect(said).toContain("never the caller's name");
+  });
+
+  it("letters spelling the street unasked are the street's too", () => {
+    const notes = notesAfter([
+      ["agent", "Can I get your name, please?"],
+      ["caller", "yeah my name is james smith"],
+      ["agent", "Thanks, James. What's the service address, including the ZIP?"],
+      ["caller", "yeah it's one two seven two jamison drive in seattle"],
+      ["agent", "Got it. What's the ZIP code?"],
+      ["caller", "j a m e s o n"],
+    ]);
+    expect(notes.statedName).toBe("James Smith");
+    expect(notes.spelledName).toBeNull();
+    expect(notes.streetSpelled).toBe("jameson");
+    expect(notes.street).toBe("1272 jameson drive");
+  });
+
+  it("a name spelled unasked is still the name, even with a street on file", () => {
+    const notes = notesAfter([
+      ["agent", "What's the service address?"],
+      ["caller", "it's forty two oak street"],
+      ["agent", "And your name?"],
+      ["caller", "it's derek, d e r e k"],
+    ]);
+    expect(notes.spelledName?.[0]).toBe("derek");
+    expect(notes.streetSpelled).toBeUndefined();
+  });
+
   it("'the name is incorrect' is not a name, and the correction stands", () => {
     const notes = notesAfter([
       ...opening,
