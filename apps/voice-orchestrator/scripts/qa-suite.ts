@@ -29,6 +29,7 @@ import { randomUUID } from "node:crypto";
 import { InMemoryIdempotencyStore } from "@ethixweb/shared-kernel";
 import { AnthropicAdapter } from "../src/modules/ai-provider/infrastructure/anthropic.adapter";
 import { HandleTurnUseCase } from "../src/modules/conversation/application/handle-turn.use-case";
+import { buildOpeningGreeting } from "../src/modules/conversation/application/start-conversation.use-case";
 import { FakeConversationRepository } from "../src/modules/conversation/application/__fakes__/fake-conversation-repository";
 import { FakeEventBus } from "../src/modules/conversation/application/__fakes__/fake-event-bus";
 import { createNoopLogger } from "../src/modules/conversation/application/__fakes__/fake-logger";
@@ -765,7 +766,8 @@ async function runScenario(scenario: Scenario): Promise<RunContext> {
       },
       {
         role: "assistant",
-        content: "Hey, this is Grace with All Phase Plumbing. What can I help you with today?",
+        // The real greeting, as every caller hears it.
+        content: buildOpeningGreeting("All Phase Plumbing"),
       },
     ],
     transcript: [],

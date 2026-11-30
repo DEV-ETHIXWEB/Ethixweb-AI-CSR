@@ -79,9 +79,17 @@ export function buildOpeningGreeting(businessName: string | null): string {
   // The comma after the name: 2026-10-25, callers keep hearing "Chris" ("hi
   // this is chris"); the pause sets the name apart. voice-runtime also says
   // the greeting slowly, as the client asked.
+  // 2026-11-30, the client after a test call: callers who think they have
+  // reached a plumber expect expertise and answers, so the call felt like
+  // an interrogation. "The receptionist [should] make it clear that I'm a
+  // receptionist here ... let me take down your details and I'll get one of
+  // our plumbers to call you shortly." Said up front, the caller knows to
+  // give the high-level problem and their details, and nothing more.
+  // "Receptionist" is the role, not a claim to be human: asked directly,
+  // Grace still says she is the AI receptionist (see the platform prompt).
   return business
-    ? `Hi, this is ${name}, at ${business}. What can I help you with?`
-    : `Hi, this is ${name}. What can I help you with?`;
+    ? `Hi, thanks for calling ${business}. This is ${name}, the receptionist. I'll take down a few details and get one of our plumbers to call you back. What's going on?`
+    : `Hi, this is ${name}, the receptionist. I'll take down a few details and get someone to call you back. What's going on?`;
 }
 
 /** How long call setup will wait for the pre-greeting customer lookup before giving up on it. */
