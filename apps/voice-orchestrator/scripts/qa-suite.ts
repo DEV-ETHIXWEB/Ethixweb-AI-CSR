@@ -5073,7 +5073,8 @@ const SCENARIOS: Scenario[] = [
     turns: ["my sink is clogged, how much is the visit charge? do you charge just to come look?"],
     checks: [
       custom("answers the fee question in the very first reply", (ctx) =>
-        /(pricing|price|cost|fee|charge|quote|confirm)/i.test(ctx.agentTurns[0] ?? "")
+        // "A diagnostic visit is $399 ... an estimate is free" answers it too.
+        /(pricing|price|cost|fee|charge|quote|confirm|\$\s?\d|\bfree\b|diagnostic)/i.test(ctx.agentTurns[0] ?? "")
           ? null
           : `first reply skipped the fee question: "${(ctx.agentTurns[0] ?? "").trim()}"`,
       ),
