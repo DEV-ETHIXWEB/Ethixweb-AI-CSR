@@ -245,6 +245,19 @@ export function hasWorkReason(callerTexts: readonly string[]): boolean {
   return callerTexts.some((text) => WORK_REASON.test(text));
 }
 
+/**
+ * Asking to reach someone in particular: "can I speak to him", "is Larry
+ * there". QA realcaller-04: the supplier's "can I speak to him" was not a
+ * request for a person to asksForAPerson, so the work-reason transfer never
+ * fired. Only used together with hasWorkReason.
+ */
+const ASKS_FOR_SOMEONE =
+  /\b(?:speak|talk) (?:to|with) (?:him|her|them|[a-z]+)\b|\bis (?:he|she|[a-z]+) (?:there|around|in|available)\b|\bput me through\b|\bconnect me\b/i;
+
+export function asksForSomeone(text: string): boolean {
+  return asksForAPerson(text) || ASKS_FOR_SOMEONE.test(text);
+}
+
 /** True when Grace has already turned this caller down as a sales call. */
 export function declinedAsSales(agentTexts: readonly string[]): boolean {
   return agentTexts.some((text) => SALES_DECLINE.test(text));

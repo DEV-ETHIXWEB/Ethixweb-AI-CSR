@@ -511,7 +511,9 @@ export type GuardAction =
   | "wrong_name"
   | "wrong_spelling"
   | "wrong_phone_readback"
-  | "second_question";
+  | "wrong_zip_readback"
+  | "second_question"
+  | "after_confirmation";
 
 /**
  * 2026-10-23 client call: the callback number read back as
@@ -529,6 +531,23 @@ export type GuardAction =
 // "+" or "plus" without the 1 goes with the number too.
 const PHONE_RUN = /(?:(?:\+|\bplus\s+)\s?(?:1[\s.-]*)?)?(?:\d[\s.()-]{0,2}){6,11}\d/gi;
 const PHONE_READBACK_MAX_EDITS = 2;
+
+/** A spoken ZIP after the word ZIP: "ZIP code is 9, 8, 0, 3, 2", "ZIP 9-8-1-oh-1". */
+const SPOKEN_ZIP = /(\bzip(?:\s+code)?(?:\s+is)?[\s:,]*)((?:(?:\d|oh)[\s,-]*){4}(?:\d|oh))(?![\s,-]*(?:\d|oh)\b)/gi;
+
+/** See OutputGuard's knownZip: a ZIP read back is the one the caller said. */
+function withTheRealZip(sentence: string, knownZip: string | null): string {
+  if (!knownZip || !/^\d{5}$/.test(knownZip)) {
+    return sentence;
+  }
+  return sentence.replace(SPOKEN_ZIP, (whole, lead: string, spoken: string) => {
+    const digits = spoken.replace(/\boh\b/gi, "0").replace(/\D/g, "");
+    if (digits === knownZip) {
+      return whole;
+    }
+    return `${lead}${knownZip.split("").map((d) => (d === "0" ? "oh" : d)).join("-")}`;
+  });
+}
 
 function withTheRealNumber(sentence: string, knownPhones: readonly string[]): string {
   if (knownPhones.length === 0) {
@@ -898,6 +917,21 @@ export class OutputGuard {
      * because widening that would change repeat-statement detection too.
      */
     allAgentReplies: readonly string[] = [],
+    /**
+     * The ZIP the caller said. QA prateek1029-01: the caller said 98201 and
+     * lives in Kent, and Grace read back 98032, Kent's ZIP, which the caller
+     * never said. A read-back is for checking what THEY said: it is read
+     * back as said, and they correct it if it is wrong.
+     */
+    private readonly knownZip: string | null = null,
+    /**
+     * The caller's latest words were a question. QA vendor-04: asked
+     * "Is this at your home?", the caller asked about price instead, and
+     * Grace answered and then asked "Is this at your home?" again, word for
+     * word: the questionnaire the client called "too rigid" (2026-11-30).
+     * After a caller's own question, last turn's question is not re-asked.
+     */
+    private readonly callerJustAsked = false,
   ) {
     this.spokeAlready = alreadySpokeThisTurn;
     /**
@@ -983,7 +1017,7 @@ export class OutputGuard {
         /\d[\s,-]*\d[\s,-]*\d/.test(sentence) || /\b[A-Za-z](?:-[A-Za-z]){2,}\b/.test(sentence);
       return (
         this.questionsThisTurn.some((earlier) => similarity(asked, earlier) >= REPEAT_SIMILARITY) ||
-        (isReadback &&
+        ((isReadback || this.callerJustAsked) &&
           this.questionsLastTurn.some((earlier) => similarity(asked, earlier) >= REPEAT_SIMILARITY))
       );
     }
@@ -1047,6 +1081,9 @@ export class OutputGuard {
    * second is the second. That is the order Grace says them in, and it is
    * the only mapping available once the letters themselves are wrong.
    */
+  /** Grace has asked "Is that right?" this pass; see the after_confirmation rule. */
+  private confirmationAsked = false;
+
   /** Inside a bracketed stage direction that began in an earlier segment of this turn. */
   private inStageDirection = false;
 
@@ -1376,12 +1413,23 @@ export class OutputGuard {
       // on gpt-4o-mini (the production model), on the live code as well:
       // "What seems to be the problem today? Is it happening right now?" The
       // caller can answer only one; the second is dropped, never the first.
+      // QA prateek1029-01: "... ZIP code is 9, 8, 2, 0, 1. Is that right?
+      // Wait, the ZIP you gave was 9, 8, 2, 0, 1, so let me correct that."
+      // Once Grace has asked the caller to confirm, the caller answers next;
+      // nothing she adds after it can be anything but noise.
+      if (this.confirmationAsked) {
+        this.actions.push("after_confirmation");
+        continue;
+      }
       if (isQuestion(sentence) && this.questionsThisTurn.length > 0) {
         this.actions.push("second_question");
         continue;
       }
       if (isQuestion(sentence)) {
         this.questionsThisTurn.push(normalizedWords(sentence));
+        if (/\bis that (?:right|correct)\b/i.test(plain)) {
+          this.confirmationAsked = true;
+        }
       }
       this.wordsSoFar += sentenceWordCount;
       let kept = isQuestion(sentence)
@@ -1389,6 +1437,11 @@ export class OutputGuard {
         : plainSpoken(sentence).replace(OWN_TODAY, "right away");
       kept = this.withoutAStrangersName(kept);
       kept = this.withTheRealSpelling(kept);
+      const zipped = withTheRealZip(kept, this.knownZip);
+      if (zipped !== kept) {
+        this.actions.push("wrong_zip_readback");
+        kept = zipped;
+      }
       const numbered = withTheRealNumber(kept, this.knownPhones);
       if (numbered !== kept) {
         this.actions.push("wrong_phone_readback");

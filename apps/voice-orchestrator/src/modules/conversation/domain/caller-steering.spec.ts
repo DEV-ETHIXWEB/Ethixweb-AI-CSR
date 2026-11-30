@@ -14,6 +14,7 @@ import {
   declinedAsSales,
   businessWithNoCustomerReason,
   hasWorkReason,
+  asksForSomeone,
   looksLikeSolicitation,
   offersAddress,
   SCREEN_BEFORE_TRANSFER_NOTE,
@@ -426,4 +427,17 @@ describe("a non-customer with a working reason to reach the team", () => {
       expect(hasWorkReason(turns)).toBe(false);
     },
   );
+});
+
+describe("asking for someone in particular", () => {
+  it.each([
+    "hi, this is mike from ferguson supply about larry's parts order, can i speak to him",
+    "is larry there",
+    "can i talk with her about the delivery",
+  ])("is recognised in %p", (said) => {
+    expect(asksForSomeone(said)).toBe(true);
+  });
+  it.each(["my sink is leaking", "can you help me with the drain"])("is not read into %p", (said) => {
+    expect(asksForSomeone(said)).toBe(false);
+  });
 });

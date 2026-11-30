@@ -21,6 +21,7 @@ import {
   declinedAsSales,
   businessWithNoCustomerReason,
   hasWorkReason,
+  asksForSomeone,
   TRANSFER_AFTER_SCREEN_NOTE,
   TRANSFER_NOW_NOTE,
   answerEarnsTransfer,
@@ -888,11 +889,12 @@ export class HandleTurnUseCase {
       !soliciting &&
       !upsetWantsPerson &&
       !screenBeforeTransfer &&
-      asksForAPerson(command.transcript) &&
-      (insistsOnAPerson(command.transcript) ||
-        problemDescribed([...callerTextsSoFar, command.transcript]) ||
-        isHardEmergency([...callerTextsSoFar, command.transcript]) ||
-        hasWorkReason([...callerTextsSoFar, command.transcript]));
+      ((asksForAPerson(command.transcript) &&
+        (insistsOnAPerson(command.transcript) ||
+          problemDescribed([...callerTextsSoFar, command.transcript]) ||
+          isHardEmergency([...callerTextsSoFar, command.transcript]))) ||
+        (asksForSomeone(command.transcript) &&
+          hasWorkReason([...callerTextsSoFar, command.transcript])));
     // See coupon-question.ts. Fires on the turn the caller asks about money
     // off, and only until a figure has actually been named.
     const couponAsked =
@@ -1087,6 +1089,9 @@ export class HandleTurnUseCase {
       noQuestions: gasLeak || doubtsTheCallback || endsWithHoldRequest(command.transcript),
       // See output-guard.ts prefersText.
       prefersText,
+      // See output-guard.ts knownZip and callerJustAsked.
+      knownZip: notes.zip ?? null,
+      callerJustAsked: owesAnAnswer,
       // See output-guard.ts withTheRealNumber: the number Grace reads back
       // has to be one of these, digit for digit.
       knownPhones: [
@@ -1961,6 +1966,8 @@ export class HandleTurnUseCase {
       knownPhones: readonly string[];
       noQuestions?: boolean;
       prefersText?: boolean;
+      knownZip?: string | null;
+      callerJustAsked?: boolean;
     },
     onChunk?: (text: string) => void,
     /** What earlier passes of this same turn already said, so a later pass cannot say it again. */
@@ -2002,6 +2009,8 @@ export class HandleTurnUseCase {
           .map((entry) => entry.text),
         ...(alreadySaidThisTurn.trim() ? [alreadySaidThisTurn] : []),
       ],
+      guardFacts.knownZip ?? null,
+      guardFacts.callerJustAsked ?? false,
     );
     const emit = (segment: string): void => {
       const guarded = guard.apply(segment);

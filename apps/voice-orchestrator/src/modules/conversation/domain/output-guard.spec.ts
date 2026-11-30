@@ -1310,3 +1310,52 @@ describe("whether a job is covered is the manager's call (2026-11-06)", () => {
     expect(apply(said)).toBe(said);
   });
 });
+
+// QA prateek1029-01: the caller said 98201, Grace read back Kent's 98032.
+describe("OutputGuard: a ZIP read back is the one the caller said", () => {
+  const guardWithZip = (zip: string | null) =>
+    new OutputGuard([], false, "", null, null, false, [], [], false, false, [], zip);
+  it("replaces a ZIP the caller never said", () => {
+    const said = guardWithZip("98201").apply(
+      "Let me make sure I have it right: Clara, C-L-A-R-A, at 3, 3, 9, 0, Federal Avenue. The ZIP code is 9, 8, 0, 3, 2. Is that right?",
+    );
+    expect(said).toContain("9-8-2-oh-1");
+    expect(said).not.toMatch(/9, 8, 0, 3, 2/);
+  });
+  it("leaves the caller's own ZIP alone, in any spoken form", () => {
+    const line = "Let me make sure I have it right: Dana at 1-2-oh-oh Pine Street, ZIP 9-8-1-oh-1. Is that right?";
+    expect(guardWithZip("98101").apply(line)).toContain("ZIP 9-8-1-oh-1");
+  });
+  it("does nothing when no ZIP is known", () => {
+    const line = "The ZIP code is 9, 8, 0, 3, 2. Is that right?";
+    expect(guardWithZip(null).apply(line)).toContain("9, 8, 0, 3, 2");
+  });
+});
+
+// QA vendor-04 and the 2026-11-30 client ("too rigid"): after the caller's
+// own question, Grace answered and re-asked last turn's question word for word.
+describe("OutputGuard: last turn's question is not re-asked after the caller's own question", () => {
+  const previous = ["Our $100 off drain cleaning is running right now. Is this at your home?"];
+  const reply =
+    "I can't give a price, but the technician gives a flat-rate quote before any work starts. Is this at your home?";
+  it("drops the re-asked question when the caller just asked something", () => {
+    const guard = new OutputGuard(previous, false, "", null, null, false, [], [], false, false, [], null, true);
+    expect(guard.apply(reply)).not.toContain("Is this at your home?");
+  });
+  it("keeps it when the caller did not ask anything (they may have skipped it)", () => {
+    const guard = new OutputGuard(previous, false, "", null, null, false, [], [], false, false, [], null, false);
+    expect(guard.apply(reply)).toContain("Is this at your home?");
+  });
+});
+
+// QA prateek1029-01: "... Is that right? Wait, the ZIP you gave was 9, 8, 2,
+// 0, 1, so let me correct that."
+describe("OutputGuard: nothing is said after asking the caller to confirm", () => {
+  it("drops what follows 'Is that right?'", () => {
+    const said = new OutputGuard().apply(
+      "Let me make sure I have it right: Clara, C-L-A-R-A, at 3-3-9-oh Federal Avenue. Is that right? Wait, the ZIP you gave was 9, 8, 2, 0, 1, so let me correct that.",
+    );
+    expect(said).toContain("Is that right?");
+    expect(said).not.toMatch(/wait|correct that/i);
+  });
+});
