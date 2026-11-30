@@ -729,6 +729,19 @@ const REPEAT_MIN_WORDS = 5;
 function digitsIn(sentence: string): string {
   return sentence.replace(/\boh\b/gi, "0").replace(/\D/g, "");
 }
+/**
+ * Every spelled-out letter run in a sentence, "D-E-R-E-K" as "derek".
+ * 2026-11-30 client call: the corrected read-back ("Derek, D-E-R-E-K,
+ * Smith...") was word for word the first one ("Jameson, J-A-M-E-S-O-N,
+ * Smith...") apart from the letters, so it was dropped as a repeat and the
+ * caller heard only "Is that right?", twice. Different letters are new,
+ * exactly as different digits are.
+ */
+function lettersIn(sentence: string): string {
+  return (sentence.match(/\b[A-Za-z](?:-[A-Za-z])+\b/g) ?? [])
+    .map((run) => run.replace(/-/g, "").toLowerCase())
+    .join(" ");
+}
 const REPEAT_SIMILARITY = 0.8;
 
 function normalizedWords(sentence: string): string[] {
@@ -831,6 +844,7 @@ export class OutputGuard {
   private readonly spentAcks: ReadonlySet<string>;
   /** The digits each of recentStatements carries, in the same order; see repeatsRecentStatement. */
   private readonly recentStatementDigits: string[];
+  private readonly recentStatementLetters: string[];
   private readonly questionsLastTurn: string[][];
   private lastSentenceKey = "";
   private spokeAlready: boolean;
@@ -931,6 +945,7 @@ export class OutputGuard {
       [...ackCounts].filter(([, count]) => count >= ACK_OPENER_LIMIT).map(([word]) => word),
     );
     this.recentStatementDigits = statements.map(digitsIn);
+    this.recentStatementLetters = statements.map(lettersIn);
     // On a second pass of the same turn the previous COMPLETED turn's reply is
     // one further back: the use case appends this turn's own pass-1 text.
     const previousReply = alreadySpokeThisTurn
@@ -980,10 +995,12 @@ export class OutputGuard {
     // address is nearly word for word the first one, and was dropped,
     // leaving the caller only "Is that right?". Different digits are new.
     const digits = digitsIn(sentence);
+    const letters = lettersIn(sentence);
     return this.recentStatements.some(
       (earlier, at) =>
         similarity(current, earlier) >= REPEAT_SIMILARITY &&
-        this.recentStatementDigits[at] === digits,
+        this.recentStatementDigits[at] === digits &&
+        this.recentStatementLetters[at] === letters,
     );
   }
 

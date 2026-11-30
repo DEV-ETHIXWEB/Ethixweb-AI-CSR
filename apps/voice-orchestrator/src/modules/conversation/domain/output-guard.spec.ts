@@ -728,6 +728,20 @@ describe("OutputGuard: a corrected read-back is not a repeat", () => {
     ).toContain("1-9-1-2");
   });
 
+  // 2026-11-30 client call: "no, my name is Derek Smith", and the corrected
+  // read-back was dropped because only its letters changed. He heard "Is
+  // that right?" on its own, twice.
+  it("keeps a read-back whose spelled name changed", () => {
+    const guard = new OutputGuard([
+      "Let me make sure I have it right: Jameson, J-A-M-E-S-O-N, Smith, S-M-I-T-H, at 1-2-7-2 jamison drive. Is that right?",
+    ]);
+    const said = guard.apply(
+      "Let me make sure I have it right: Derek, D-E-R-E-K, Smith, S-M-I-T-H, at 1-2-7-2 jamison drive. Is that right?",
+    );
+    expect(said).toContain("D-E-R-E-K");
+    expect(said.trim()).not.toBe("Is that right?");
+  });
+
   it("still drops the same read-back said again unasked", () => {
     const readback =
       "Let me make sure I have it right: Marco, M-A-R-C-O, at 1-9-1-2 9th avenue west, ZIP 9-8-1-1-9.";
