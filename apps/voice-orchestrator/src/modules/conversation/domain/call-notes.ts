@@ -227,7 +227,8 @@ export function buildCallNotes(
     statedFound?.value ??
     answeredName(turns) ??
     leadName ??
-    firstNameBeforeSpelling(utterances.filter((utterance) => utterance.answersNameQuestion));
+    firstNameBeforeSpelling(utterances.filter((utterance) => utterance.answersNameQuestion)) ??
+    nameGraceAcknowledged(turns);
   // 2026-10-23 client call: "you are an AI", heard as "u r n a i u r n",
   // became the name "Urn Aiurn". Letters only count as a spelled NAME when
   // there is a reason to read them as one: Grace asked for a spelling, the
@@ -1584,6 +1585,40 @@ const NOT_A_NAME_EXTRA = new Set([
  * letting a whole sentence become a surname.
  */
 const MAX_EXTRA_NAME_WORDS = 3;
+
+/**
+ * QA vendor-02, on the live code too: asked whether water was backing up,
+ * the caller said only "Maria Lopez." Grace answered "Thanks, Maria", but
+ * nothing here took it as a name, so the notes told her to ask for it, and
+ * she asked twice. A reply that is nothing but one to three name-like words,
+ * which Grace's very next reply then calls the caller by, is their name.
+ */
+function nameGraceAcknowledged(
+  turns: ReadonlyArray<{ speaker: string; text: string }>,
+): string | null {
+  let found: string | null = null;
+  for (let i = 0; i + 1 < turns.length; i += 1) {
+    const said = turns[i]!;
+    const reply = turns[i + 1]!;
+    if (said.speaker !== "caller" || reply.speaker !== "agent") {
+      continue;
+    }
+    const words = said.text
+      .trim()
+      .replace(/[.!,]+$/, "")
+      .split(/\s+/)
+      .filter(Boolean);
+    if (words.length < 1 || words.length > 3 || !words.every(canBeName)) {
+      continue;
+    }
+    const first = words[0]!.toLowerCase().replace(/[^a-z'-]/g, "");
+    const calledBy = new RegExp(`(?:^|[,.!?]\\s*|\\b(?:thanks|thank you|got it|okay|great|hi|hello|nice to meet you),?\\s+)${first}\\b`, "i");
+    if (calledBy.test(reply.text)) {
+      found = words.map((word) => capitalize(word.toLowerCase().replace(/[^a-z'-]/g, ""))).join(" ");
+    }
+  }
+  return found;
+}
 
 function canBeName(token: string): boolean {
   // Apostrophes are stripped for the LOOKUP (so "i'm" tests as "im" and

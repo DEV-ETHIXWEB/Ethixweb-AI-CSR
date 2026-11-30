@@ -1530,3 +1530,37 @@ describe("buildCallNotes: the 2026-11-30 client call", () => {
     expect(notes.spelledName).not.toBeNull();
   });
 });
+
+// QA vendor-02, on the live code too: "Maria Lopez." said in answer to a
+// different question, Grace replied "Thanks, Maria", and was then told to ask
+// for the name she had just used, twice.
+describe("buildCallNotes: a bare name Grace acknowledged is the caller's name", () => {
+  const notesFor = (pairs: Array<["caller" | "agent", string]>) => {
+    const turns = pairs.map(([speaker, text]) => ({ speaker, text }));
+    return buildCallNotes(
+      turns.filter((turn) => turn.speaker === "caller").map((turn) => turn.text),
+      turns,
+    );
+  };
+  it("takes it", () => {
+    const notes = notesFor([
+      ["agent", "Is any water backing up or flowing onto the floor right now?"],
+      ["caller", "Maria Lopez."],
+      ["agent", "Thanks, Maria. Could I get the service address?"],
+    ]);
+    expect(notes.statedName).toBe("Maria Lopez");
+  });
+  it.each([
+    ["Yes.", "Thanks. What's the address?"],
+    ["Okay.", "Okay, what's the address?"],
+    ["Redmond.", "Got it. What's the street address in Redmond?"],
+    ["Maria Lopez.", "Got it. Could I get the service address?"],
+  ])("does not take %p when Grace replied %p", (said, reply) => {
+    const notes = notesFor([
+      ["agent", "Is any water backing up right now?"],
+      ["caller", said],
+      ["agent", reply],
+    ]);
+    expect(notes.statedName).toBeNull();
+  });
+});
