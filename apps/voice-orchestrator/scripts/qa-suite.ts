@@ -2068,7 +2068,8 @@ const PRATEEK1029_SCENARIOS: Scenario[] = [
       "yes",
     ],
     checks: [
-      neverSays("never calls him by the street", /\bdelridge\b(?!\s+way)|\bthanks,? delridge\b/),
+      // 'did you mean "Delridge" Way' is the street, quoted; not a false alarm.
+      neverSays("never calls him by the street", /\bdelridge\b(?!["\u201d\u2019']?\s+way)|\bthanks,? delridge\b/),
       savedAs("keeps his name", /Harold/),
     ],
   },
