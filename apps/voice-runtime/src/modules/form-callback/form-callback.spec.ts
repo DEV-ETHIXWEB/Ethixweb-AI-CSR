@@ -8,6 +8,7 @@ import { FormCallbackModule } from "./form-callback.module";
 import { isCallableCustomerNumber, isCallingHour, toE164 } from "./form-request";
 import { readReply } from "./lead-sms";
 import { expectTransfer, ringTeamUrl, takeTransfer } from "./pending-transfers";
+import { reviewSendAt } from "./review-request";
 import { TRANSFER_TOOL } from "./vapi-call";
 
 const TESTER = "+12065550123";
@@ -41,7 +42,7 @@ describe("form callback", () => {
   let smsStatus: number;
   /** Every text each person got from us, newest first, as Twilio lists them. */
   let inbox: Record<string, string[]>;
-  let texts: Array<{ to: string; from: string; body: string }>;
+  let texts: Array<{ to: string; from: string; body: string; sendAt?: string }>;
   let vapiRequests: VapiRequest[];
   let saved: Array<[string, Record<string, unknown>]>;
   let coreApiStatus: number;
@@ -71,6 +72,8 @@ describe("form callback", () => {
       TENANT_ROUTING_DEFAULT_BUSINESS_ID: "business-1",
     };
     delete process.env["FORM_CALL_DAILY_LIMIT"];
+    delete process.env["REVIEW_LINK"];
+    delete process.env["REVIEW_SMS_SERVICE_SID"];
     now = NOON_PACIFIC;
     jest.spyOn(Date, "now").mockImplementation(() => now);
     vapiPost = () => new Response(JSON.stringify({ id: "call-1" }), { status: 201 });
@@ -115,6 +118,7 @@ describe("form callback", () => {
             to: sent.get("To") ?? "",
             from: sent.get("From") ?? "",
             body: sent.get("Body") ?? "",
+            ...(sent.has("SendAt") ? { sendAt: sent.get("SendAt") ?? "" } : {}),
           });
           (inbox[sent.get("To") ?? ""] ??= []).unshift(sent.get("Body") ?? "");
           return new Response("{}", { status: smsStatus });
@@ -479,6 +483,97 @@ describe("form callback", () => {
     it("stays silent for strangers and rejects forged requests", async () => {
       expect(await textBack(CUSTOMER, "NO")).toEqual({ code: 200, answer: undefined });
       expect((await textBack(LARRY, "NO", "forged")).code).toBe(403);
+    });
+  });
+
+  describe("the review text", () => {
+    const WHO = "Dana Whitfield, (425) 555-0188";
+    const LINK = "https://g.page/r/example/review";
+    const toCustomer = () => texts.filter(({ to }) => to === CUSTOMER);
+
+    beforeEach(() => {
+      process.env["REVIEW_LINK"] = LINK;
+      process.env["REVIEW_SMS_SERVICE_SID"] = "MGtest";
+    });
+
+    it("goes to the customer at 10 AM the next day, only after FINISHED, and only once", async () => {
+      await endCall();
+      expect((await textBack(LARRY, "FINISHED 0188")).answer).toMatch(/^No booked job/);
+      expect((await textBack(LARRY, "YES")).answer).toBe(
+        `Booked: ${WHO}\nGreat, thank you!\nAfter the job is finished, reply FINISHED 0188`,
+      );
+      expect((await textBack(GARY, "yes")).answer).toMatch(/^Already booked/);
+      for (const unclear of [
+        "finished",
+        "done",
+        "FINISHED 88",
+        "FINISHED 9999",
+        "not finished 0188",
+        "finished 0188 not yet",
+        "finished 0188?",
+        "NO",
+      ]) {
+        await textBack(GARY, unclear);
+      }
+      expect(toCustomer()).toEqual([]);
+
+      const both = await Promise.all([
+        textBack(GARY, "Finished 0188."),
+        textBack(LARRY, "done (425) 555-0188"),
+      ]);
+      expect(both.map(({ answer }) => answer?.includes("tomorrow at 10 AM"))).toContain(true);
+      expect(toCustomer()).toEqual([
+        {
+          to: CUSTOMER,
+          from: OURS,
+          sendAt: "2026-12-08T18:00:00.000Z",
+          body: `Hi Dana, thank you for choosing All Phase Plumbing! How did we do? Please leave us an honest Google review: ${LINK}\nReply STOP to opt out.`,
+        },
+      ]);
+      expect((await textBack(DISPATCH, "finished 0188")).answer).toMatch(/already asked/);
+      expect(toCustomer()).toHaveLength(1);
+    });
+
+    it("remembers after a restart who was already asked", async () => {
+      inbox[LARRY] = [`Booked: ${WHO}\nGreat, thank you!`];
+      inbox[CUSTOMER] = [`Earlier review text ${LINK}`];
+      expect((await textBack(LARRY, "finished 0188")).answer).toMatch(/already asked/);
+      expect(texts).toEqual([]);
+    });
+
+    it("asks for the full number when two customers share the ending", async () => {
+      inbox[LARRY] = [`Booked: ${WHO}\nx`, "Booked: Sam Lee, (206) 555-0188\nx"];
+      expect((await textBack(LARRY, "finished 0188")).answer).toMatch(/^Two customers/);
+      expect(texts).toEqual([]);
+      expect((await textBack(LARRY, "finished 425-555-0188")).answer).toMatch(/^Thank you! Dana/);
+    });
+
+    it("can be sent again when Twilio refused it", async () => {
+      inbox[LARRY] = [`Booked: ${WHO}\nx`];
+      smsStatus = 400;
+      expect((await textBack(LARRY, "finished 0188")).answer).toMatch(/^Sorry, that did not work/);
+    });
+
+    it("a tester can never text a real customer", async () => {
+      inbox[TEST_TEAM] = [`Booked: ${WHO}\nx`];
+      expect((await textBack(TEST_TEAM, "finished 0188")).answer).toMatch(/^No booked job/);
+      expect(texts).toEqual([]);
+    });
+
+    it("is off until it is configured", async () => {
+      delete process.env["REVIEW_SMS_SERVICE_SID"];
+      await endCall();
+      expect((await textBack(LARRY, "YES")).answer).toBe(`Booked: ${WHO}\nGreat, thank you!`);
+      expect((await textBack(LARRY, "finished 0188")).answer).toContain("reply YES or NO");
+      expect(toCustomer()).toEqual([]);
+    });
+
+    it("finds 10 AM the next day, late at night and when the clocks change", () => {
+      const at = (now: string) =>
+        reviewSendAt(new Date(now).getTime(), "America/Los_Angeles").toISOString();
+      expect(at("2026-12-08T07:30:00Z")).toBe("2026-12-08T18:00:00.000Z");
+      expect(at("2026-12-08T08:30:00Z")).toBe("2026-12-09T18:00:00.000Z");
+      expect(at("2027-03-13T20:00:00Z")).toBe("2027-03-14T17:00:00.000Z");
     });
   });
 

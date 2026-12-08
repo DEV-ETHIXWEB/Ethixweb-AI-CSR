@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { StructuredLogger } from "@ethixweb/shared-kernel";
 import { APP_LOGGER } from "../../shared/observability/app-logger.module";
-import type { Lead } from "./lead-sms";
+import { firstName, type Lead } from "./lead-sms";
 import type { VapiCall } from "./vapi-call";
 
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -24,12 +24,7 @@ export class CallRecordsService {
         { businessId: process.env["TENANT_ROUTING_DEFAULT_BUSINESS_ID"], phoneE164: phone },
         LOOKUP_TIMEOUT_MS,
       );
-      const first = known?.name?.trim().split(/\s+/)[0] ?? "";
-      const isName = /^\p{L}[\p{L}'-]{1,19}$/u.test(first);
-      return isName &&
-        !/^(name|unknown|caller|customer|not|no|none|test|mr|mrs|ms|dr)$/i.test(first)
-        ? first
-        : "";
+      return firstName(known?.name);
     } catch (error) {
       this.logger.warn("returning caller lookup failed", {
         reason: error instanceof Error ? error.message : String(error),

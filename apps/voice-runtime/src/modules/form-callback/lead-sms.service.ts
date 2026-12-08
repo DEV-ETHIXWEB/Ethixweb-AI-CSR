@@ -3,6 +3,7 @@ import type { StructuredLogger } from "@ethixweb/shared-kernel";
 import { APP_LOGGER } from "../../shared/observability/app-logger.module";
 import { leadSmsRecipients } from "./form-config";
 import { renderLeadSms, type Lead } from "./lead-sms";
+import { reviewSendAt, reviewSms } from "./review-request";
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -12,6 +13,8 @@ const MAX_LEADS_PER_DAY = 50;
 @Injectable()
 export class LeadSmsService {
   private sentAt: number[] = [];
+  /** Two people reporting the same job at once must not text the customer twice. */
+  private readonly reviewAsked = new Set<string>();
 
   constructor(@Inject(APP_LOGGER) private readonly logger: StructuredLogger) {}
 
@@ -33,12 +36,52 @@ export class LeadSmsService {
     return sent > 0;
   }
 
+  /**
+   * Asks a customer for a Google review at 10 AM the next day. Twilio holds the
+   * text until then, so a restart cannot lose it. Once per customer, ever.
+   */
+  async scheduleReview(
+    customer: { name: string; phone: string },
+    { link, serviceSid }: { link: string; serviceSid: string },
+  ): Promise<"scheduled" | "already_asked"> {
+    if (this.reviewAsked.has(customer.phone)) {
+      return "already_asked";
+    }
+    this.reviewAsked.add(customer.phone);
+    try {
+      const earlier = await this.textsSentTo(customer.phone, 1000);
+      if (earlier.some((text) => text.includes(link))) {
+        return "already_asked";
+      }
+      const timezone = process.env["TENANT_ROUTING_DEFAULT_TIMEZONE"] || "America/Los_Angeles";
+      const response = await this.twilio("", {
+        method: "POST",
+        body: new URLSearchParams({
+          To: customer.phone,
+          From: process.env["FORM_SMS_FROM"] ?? "",
+          MessagingServiceSid: serviceSid,
+          ScheduleType: "fixed",
+          SendAt: reviewSendAt(Date.now(), timezone).toISOString(),
+          Body: reviewSms(customer.name, link),
+        }),
+      });
+      if (!response.ok) {
+        throw new Error(`Twilio answered ${response.status}`);
+      }
+      this.logger.info("review text scheduled", { numberEnding: customer.phone.slice(-4) });
+      return "scheduled";
+    } catch (error) {
+      this.reviewAsked.delete(customer.phone);
+      throw error;
+    }
+  }
+
   /** Our latest texts to this person, newest first. */
-  async textsSentTo(teamNumber: string): Promise<string[]> {
+  async textsSentTo(phone: string, limit = 50): Promise<string[]> {
     const query = new URLSearchParams({
-      To: teamNumber,
+      To: phone,
       From: process.env["FORM_SMS_FROM"] ?? "",
-      PageSize: "50",
+      PageSize: String(limit),
     });
     const response = await this.twilio(`?${query.toString()}`);
     if (!response.ok) {

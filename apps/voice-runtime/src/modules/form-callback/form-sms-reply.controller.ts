@@ -2,7 +2,7 @@ import { Body, Controller, Header, HttpCode, Inject, Post, UseGuards } from "@ne
 import type { StructuredLogger } from "@ethixweb/shared-kernel";
 import { APP_LOGGER } from "../../shared/observability/app-logger.module";
 import { TwilioSignatureGuard } from "../telephony/interfaces/guards/twilio-signature.guard";
-import { teamOf } from "./form-config";
+import { leadSmsRecipients, teamOf } from "./form-config";
 import {
   ALREADY_BOOKED_REPLY,
   bookedSms,
@@ -13,6 +13,7 @@ import {
   readReply,
 } from "./lead-sms";
 import { LeadSmsService } from "./lead-sms.service";
+import { bookedCustomers, readFinished, reviewConfig } from "./review-request";
 
 /**
  * The team answering YES or NO to a lead text. One YES from anyone closes the
@@ -35,10 +36,16 @@ export class FormSmsReplyController {
     if (team.length === 0) {
       return twiml("");
     }
-    const answer = readReply(body["Body"] ?? "");
+    const review = reviewConfig();
+    const finished = review && readFinished(body["Body"] ?? "");
+    const answer = finished === null ? readReply(body["Body"] ?? "") : "finished";
     this.logger.info("form lead reply", { answer, numberEnding: from.slice(-4) });
     try {
-      return twiml(await this.answer(answer, from, team));
+      return twiml(
+        review && finished !== null
+          ? await this.jobFinished(finished, from, review)
+          : await this.answer(readReply(body["Body"] ?? ""), from, team, !!review),
+      );
     } catch (error) {
       this.logger.error("form lead lookup failed", {
         reason: error instanceof Error ? error.message : String(error),
@@ -51,6 +58,7 @@ export class FormSmsReplyController {
     answer: ReturnType<typeof readReply>,
     from: string,
     team: string[],
+    askWhenFinished: boolean,
   ): Promise<string> {
     if (answer === "other") {
       return HELP_REPLY;
@@ -66,8 +74,35 @@ export class FormSmsReplyController {
       return pleaseCallSms(lead.details);
     }
     const others = team.filter((number) => number !== from);
-    await Promise.all(others.map((to) => this.leadSms.send(to, bookedSms(lead.details, false))));
-    return bookedSms(lead.details, true);
+    const toOthers = bookedSms(lead.details, false, askWhenFinished);
+    await Promise.all(others.map((to) => this.leadSms.send(to, toOthers)));
+    return bookedSms(lead.details, true, askWhenFinished);
+  }
+
+  /** The only thing that ever texts a customer: a team member names one booked job as finished. */
+  private async jobFinished(
+    digits: string,
+    from: string,
+    review: NonNullable<ReturnType<typeof reviewConfig>>,
+  ): Promise<string> {
+    if (digits.length < 4) {
+      return "Which job? Reply FINISHED and the last 4 digits of the customer's phone number.";
+    }
+    // A tester can only ever finish a test customer's job.
+    const customers = bookedCustomers(await this.leadSms.textsSentTo(from, 1000), digits).filter(
+      ({ phone }) => leadSmsRecipients(phone).includes(from),
+    );
+    const [customer] = customers;
+    if (!customer) {
+      return `No booked job found for ${digits}. Please check the number.`;
+    }
+    if (customers.length > 1) {
+      return "Two customers have that ending. Reply FINISHED and the full phone number.";
+    }
+    const result = await this.leadSms.scheduleReview(customer, review);
+    return result === "scheduled"
+      ? `Thank you! ${customer.name} will get the Google review text tomorrow at 10 AM.`
+      : `${customer.name} was already asked for a review. Nothing more to do.`;
   }
 }
 

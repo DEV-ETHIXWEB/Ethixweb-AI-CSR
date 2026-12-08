@@ -51,8 +51,17 @@ export function latestLead(sentTexts: string[]): { details: string[]; booked: bo
 }
 
 /** Sent to the whole team after the first YES. Ends the loop. */
-export function bookedSms(details: string[], toWhoReplied: boolean): string {
-  return `${bookedTitle(details)}\n${toWhoReplied ? "Great, thank you!" : "No need to call or reply."}`;
+export function bookedSms(
+  details: string[],
+  toWhoReplied: boolean,
+  askWhenFinished = false,
+): string {
+  const lastDigits = askWhenFinished && /\(\d{3}\) \d{3}-(\d{4})$/.exec(details[0] ?? "")?.[1];
+  return [
+    bookedTitle(details),
+    toWhoReplied ? "Great, thank you!" : "No need to call or reply.",
+    ...(lastDigits ? [`After the job is finished, reply FINISHED ${lastDigits}`] : []),
+  ].join("\n");
 }
 
 /** The answer to a NO. */
@@ -75,6 +84,15 @@ export function readReply(text: string): "yes" | "no" | "other" {
     return /\bnot\b|n't\b/.test(reply) ? "no" : "yes";
   }
   return /^(n|no|nope|not)\b/.test(reply) ? "no" : "other";
+}
+
+/** The first name when it looks like a real one, otherwise empty. */
+export function firstName(name: string | undefined): string {
+  const first = name?.trim().split(/\s+/)[0] ?? "";
+  const isName = /^\p{L}[\p{L}'-]{1,19}$/u.test(first);
+  return isName && !/^(name|unknown|caller|customer|not|no|none|test|mr|mrs|ms|dr)$/i.test(first)
+    ? first
+    : "";
 }
 
 function displayPhone(e164: string): string {
