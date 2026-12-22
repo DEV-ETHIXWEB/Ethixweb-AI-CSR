@@ -23,7 +23,9 @@ export class FormCallbackController {
     requireToken(token);
     const form = FormRequestSchema.safeParse(body);
     if (!form.success) {
-      const fields = form.error.issues.map((issue) => issue.path.join(".") || "body").join(", ");
+      const fields = form.error.issues
+        .map((issue) => issue.path.map(String).join(".") || "body")
+        .join(", ");
       throw new HttpException(`invalid form fields: ${fields}`, 400);
     }
     return { status: await this.service.requestCall(form.data) };

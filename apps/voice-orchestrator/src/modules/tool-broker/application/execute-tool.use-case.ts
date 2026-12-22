@@ -154,10 +154,10 @@ export class ExecuteToolUseCase {
 }
 
 function formatZodIssues(error: {
-  issues: Array<{ path: (string | number)[]; message: string }>;
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>;
 }): string {
   return error.issues
-    .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+    .map((issue) => `${issue.path.map(String).join(".") || "(root)"}: ${issue.message}`)
     .join("; ");
 }
 

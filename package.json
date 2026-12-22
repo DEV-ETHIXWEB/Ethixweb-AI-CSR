@@ -5,7 +5,7 @@
   "description": "Ethixweb AI CSR Receptionist Platform — monorepo root",
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.12.0"
   },
   "packageManager": "pnpm@9.15.0",
   "scripts": {
@@ -35,8 +35,34 @@
   "pnpm": {
     "overrides": {
       "lodash": ">=4.18.0",
-      "js-yaml": ">=4.3.0",
-      "fast-uri": ">=3.1.5"
+      "js-yaml@^4": "^4.3.2",
+      "fast-uri@^3": "^3.1.5",
+      "fast-uri@^4": "^4.1.4",
+      "handlebars": "^4.7.10",
+      "cross-spawn@^7": "^7.1.2",
+      "brace-expansion@^1": "^1.1.20",
+      "brace-expansion@^2": "^2.1.6",
+      "brace-expansion@^5": "^5.0.11",
+      "glob@^10": "^10.5.0",
+      "picomatch@^4": "^4.0.4",
+      "tmp": "^0.2.6",
+      "@grpc/grpc-js": "^1.14.5",
+      "ws@^8": "^8.23.4",
+      "next>postcss": "^8.5.35",
+      "nanoid@^3": "^3.3.18",
+      "source-map-js": "^1.2.2",
+      "sharp": "^0.35.5",
+      "mysql2": "^3.27.0",
+      "effect@^3": "^3.22.6",
+      "deepmerge-ts": "^8.0.2",
+      "vite": "^7.3.8",
+      "fastify": "^5.12.10",
+      "find-my-way": "^9.10.2",
+      "fast-copy@^4": "^4.1.0",
+      "terser@^5": "^5.51.3",
+      "protobufjs@^7": "^7.6.6",
+      "semver@^7": "^7.8.6",
+      "semver@^6": "^6.3.2"
     }
   }
 }

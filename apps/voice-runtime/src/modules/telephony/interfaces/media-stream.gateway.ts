@@ -165,12 +165,11 @@ export class MediaStreamGateway implements BeforeApplicationShutdown {
     }
   }
 
-  private async handleConnection(
-    connection: { socket: WebSocket },
-    _request: unknown,
-  ): Promise<void> {
-    const socket = connection.socket;
-
+  /**
+   * `@fastify/websocket` v10+ passes the `ws` WebSocket itself as the first
+   * handler argument (v8 passed a `{ socket }` duplex-stream wrapper).
+   */
+  private async handleConnection(socket: WebSocket, _request: unknown): Promise<void> {
     // Refuse work on a process that is on its way out. Twilio retries a
     // failed Media Stream connection, and the platform routes that retry
     // to a machine that is still accepting — so closing here costs the

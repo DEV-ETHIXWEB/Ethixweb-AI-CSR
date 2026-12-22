@@ -42,8 +42,8 @@ async function connect(
   const socket = new FakeSocket();
   let connected: Promise<void> = Promise.resolve();
   gateway.register({
-    get: (_path: string, _opts: unknown, handler: (conn: unknown) => Promise<void>) => {
-      connected = handler({ socket });
+    get: (_path: string, _opts: unknown, handler: (socket: unknown) => Promise<void>) => {
+      connected = handler(socket);
     },
   } as never);
   await connected;
@@ -81,8 +81,8 @@ async function connectWithLog(
   const socket = new FakeSocket();
   let connected: Promise<void> = Promise.resolve();
   gateway.register({
-    get: (_path: string, _opts: unknown, handler: (conn: unknown) => Promise<void>) => {
-      connected = handler({ socket });
+    get: (_path: string, _opts: unknown, handler: (socket: unknown) => Promise<void>) => {
+      connected = handler(socket);
     },
   } as never);
   await connected;
@@ -316,8 +316,8 @@ describe("MediaStreamGateway — graceful shutdown drain", () => {
     const socket = new FakeSocket();
     let connected: Promise<void> = Promise.resolve();
     gateway.register({
-      get: (_p: string, _o: unknown, handler: (conn: unknown) => Promise<void>) => {
-        connected = handler({ socket });
+      get: (_p: string, _o: unknown, handler: (socket: unknown) => Promise<void>) => {
+        connected = handler(socket);
       },
     } as never);
     await connected;
@@ -414,8 +414,8 @@ describe("MediaStreamGateway — concurrency log", () => {
     const socket = new FakeSocket();
     let connected: Promise<void> = Promise.resolve();
     gateway.register({
-      get: (_p: string, _o: unknown, handler: (conn: unknown) => Promise<void>) => {
-        connected = handler({ socket });
+      get: (_p: string, _o: unknown, handler: (socket: unknown) => Promise<void>) => {
+        connected = handler(socket);
       },
     } as never);
     await connected;

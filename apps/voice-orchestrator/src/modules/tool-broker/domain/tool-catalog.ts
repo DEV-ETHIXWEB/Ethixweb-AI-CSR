@@ -34,7 +34,10 @@ import type { ToolDefinition } from "./tool-definition";
  */
 
 const e164 = z.string().regex(/^\+[1-9]\d{1,14}$/, "must be E.164");
-const uuid = z.string().uuid();
+// z.guid(), not z.uuid(): Zod 4's z.uuid() only accepts RFC 9562 version/
+// variant bits, while Zod 3's z.string().uuid() accepted any 8-4-4-4-12 hex
+// id. z.guid() keeps the exact Zod 3 behaviour for ids the model passes back.
+const uuid = z.guid();
 
 export const SearchCustomerInputSchema = z.object({
   phone: e164,
@@ -77,7 +80,7 @@ export const CreateCustomerInputSchema = z.object({
   // ask for the rest.
   name: z.object({ first: z.string().min(1), last: z.string().min(1).optional() }),
   phone: e164,
-  email: z.string().email().optional(),
+  email: z.email().optional(),
   address: z
     .object({
       street: z.string().min(1),
@@ -114,7 +117,13 @@ export const UpdateLeadInputSchema = z.object({
 export type UpdateLeadInput = z.infer<typeof UpdateLeadInputSchema>;
 
 export const GetBusinessHoursInputSchema = z.object({
-  at: z.string().datetime().optional(),
+  // Zod 3's z.string().datetime() also accepted minute precision
+  // ("2026-01-01T10:00Z"); Zod 4's z.iso.datetime() needs seconds unless
+  // asked, so both forms are accepted to keep the Zod 3 behaviour.
+  at: z.iso
+    .datetime()
+    .or(z.iso.datetime({ precision: -1 }))
+    .optional(),
 });
 export type GetBusinessHoursInput = z.infer<typeof GetBusinessHoursInputSchema>;
 
